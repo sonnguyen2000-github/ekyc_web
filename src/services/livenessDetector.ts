@@ -1,0 +1,274 @@
+import {
+  FaceLandmarker,
+  FilesetResolver,
+  type FaceLandmarkerResult,
+} from '@mediapipe/tasks-vision';
+import type { LivenessActionType } from '../types/ekyc';
+
+export interface FaceMetrics {
+  faceCount: number;
+  /** Positive = user turned to their left; Negative = user turned to their right */
+  yawDeg: number;
+  /** Positive = looking up; Negative = looking down */
+  pitchDeg: number;
+  /** Positive = tilted right; Negative = tilted left */
+  rollDeg: number;
+  smileScore: number;
+  leftBlinkScore: number;
+  rightBlinkScore: number;
+  /** Normalized face center (0..1) */
+  centerX: number;
+  centerY: number;
+  /** Normalized face box width & height (0..1) */
+  faceWidth: number;
+  faceHeight: number;
+  isCenteredInOval: boolean;
+  isGoodDistance: boolean;
+  distanceHint: 'ok' | 'too_far' | 'too_close';
+}
+
+export const LIVENESS_THRESHOLDS = {
+  LOOK_LEFT_YAW: 18,
+  LOOK_RIGHT_YAW: -18,
+  STRAIGHT_MAX_YAW: 9,
+  STRAIGHT_MAX_PITCH: 14,
+  STRAIGHT_MAX_ROLL: 10,
+  INCLINE_RIGHT_ROLL: 16,
+  INCLINE_LEFT_ROLL: -16,
+  SMILE_SCORE: 0.45,
+  BLINK_CLOSED_SCORE: 0.42,
+  EYES_OPEN_MAX_BLINK: 0.3,
+};
+
+const FACE_LANDMARKER_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+export const RANDOM_CHALLENGE_POOL: LivenessActionType[] = [
+  'LOOK_LEFT',
+  'LOOK_RIGHT',
+  'SMILE',
+  'BLINK_EYE',
+  'INCLINE_LEFT',
+  'INCLINE_RIGHT',
+];
+
+export function generateRandomChallenges(count = 3): LivenessActionType[] {
+  const pool = [...RANDOM_CHALLENGE_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+export function evaluateLivenessAction(
+  action: LivenessActionType,
+  metrics: FaceMetrics
+): boolean {
+  if (metrics.faceCount !== 1) return false;
+
+  switch (action) {
+    case 'LOOK_STRAIGHT':
+      return (
+        metrics.isCenteredInOval &&
+        metrics.isGoodDistance &&
+        Math.abs(metrics.yawDeg) <= LIVENESS_THRESHOLDS.STRAIGHT_MAX_YAW &&
+        Math.abs(metrics.pitchDeg) <= LIVENESS_THRESHOLDS.STRAIGHT_MAX_PITCH &&
+        Math.abs(metrics.rollDeg) <= LIVENESS_THRESHOLDS.STRAIGHT_MAX_ROLL &&
+        metrics.leftBlinkScore < LIVENESS_THRESHOLDS.EYES_OPEN_MAX_BLINK &&
+        metrics.rightBlinkScore < LIVENESS_THRESHOLDS.EYES_OPEN_MAX_BLINK
+      );
+    case 'LOOK_LEFT':
+      return metrics.yawDeg >= LIVENESS_THRESHOLDS.LOOK_LEFT_YAW;
+    case 'LOOK_RIGHT':
+      return metrics.yawDeg <= LIVENESS_THRESHOLDS.LOOK_RIGHT_YAW;
+    case 'SMILE':
+      return metrics.smileScore >= LIVENESS_THRESHOLDS.SMILE_SCORE;
+    case 'BLINK_EYE':
+      return (
+        metrics.leftBlinkScore >= LIVENESS_THRESHOLDS.BLINK_CLOSED_SCORE &&
+        metrics.rightBlinkScore >= LIVENESS_THRESHOLDS.BLINK_CLOSED_SCORE
+      );
+    case 'INCLINE_LEFT':
+      return metrics.rollDeg <= LIVENESS_THRESHOLDS.INCLINE_LEFT_ROLL;
+    case 'INCLINE_RIGHT':
+      return metrics.rollDeg >= LIVENESS_THRESHOLDS.INCLINE_RIGHT_ROLL;
+  }
+}
+
+function getBlendshape(
+  result: FaceLandmarkerResult,
+  name: string
+): number {
+  const categories = result.faceBlendshapes?.[0]?.categories;
+  if (!categories) return 0;
+  const item = categories.find((c) => c.categoryName === name);
+  return item ? item.score : 0;
+}
+
+export class MediaPipeLivenessDetector {
+  private landmarker: FaceLandmarker | null = null;
+  private initPromise: Promise<void> | null = null;
+  private lastVideoTime = -1;
+
+  isReady(): boolean {
+    return this.landmarker !== null;
+  }
+
+  async init(): Promise<void> {
+    if (this.landmarker) return;
+    if (this.initPromise) return this.initPromise;
+
+    this.initPromise = (async () => {
+      const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
+      this.landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: FACE_LANDMARKER_MODEL_URL,
+          delegate: 'GPU',
+        },
+        runningMode: 'VIDEO',
+        numFaces: 2,
+        outputFaceBlendshapes: true,
+        outputFacialTransformationMatrixes: true,
+        minFaceDetectionConfidence: 0.55,
+        minFacePresenceConfidence: 0.55,
+        minTrackingConfidence: 0.55,
+      });
+    })();
+
+    try {
+      await this.initPromise;
+    } catch (err) {
+      // Fallback to CPU delegate if WebGL/GPU delegate fails on certain mobile browsers
+      try {
+        const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
+        this.landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: FACE_LANDMARKER_MODEL_URL,
+            delegate: 'CPU',
+          },
+          runningMode: 'VIDEO',
+          numFaces: 2,
+          outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
+        });
+      } catch {
+        this.initPromise = null;
+        throw err;
+      }
+    }
+  }
+
+  detect(video: HTMLVideoElement, timestampMs: number): FaceMetrics | null {
+    if (!this.landmarker || video.videoWidth === 0 || video.videoHeight === 0) {
+      return null;
+    }
+
+    if (video.currentTime === this.lastVideoTime) {
+      return null;
+    }
+    this.lastVideoTime = video.currentTime;
+
+    const result = this.landmarker.detectForVideo(video, timestampMs);
+    const faceCount = result.faceLandmarks?.length ?? 0;
+
+    if (faceCount === 0) {
+      return {
+        faceCount: 0,
+        yawDeg: 0,
+        pitchDeg: 0,
+        rollDeg: 0,
+        smileScore: 0,
+        leftBlinkScore: 0,
+        rightBlinkScore: 0,
+        centerX: 0.5,
+        centerY: 0.5,
+        faceWidth: 0,
+        faceHeight: 0,
+        isCenteredInOval: false,
+        isGoodDistance: false,
+        distanceHint: 'too_far',
+      };
+    }
+
+    const landmarks = result.faceLandmarks[0];
+    let minX = 1;
+    let maxX = 0;
+    let minY = 1;
+    let maxY = 0;
+    for (const pt of landmarks) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+
+    const faceWidth = maxX - minX;
+    const faceHeight = maxY - minY;
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    // Extract yaw & pitch from facial transformation matrix (4x4 column-major)
+    let yawDeg = 0;
+    let pitchDeg = 0;
+    const matrix = result.facialTransformationMatrixes?.[0]?.data;
+    if (matrix && matrix.length >= 16) {
+      const r02 = matrix[8];
+      const r12 = matrix[9];
+      const r22 = matrix[10];
+      yawDeg = Math.atan2(r02, r22) * (180 / Math.PI);
+      pitchDeg =
+        Math.atan2(-r12, Math.sqrt(r02 * r02 + r22 * r22)) * (180 / Math.PI);
+    }
+
+    // Compute roll cleanly from outer eye corners (#33 & #263)
+    const eyeA = landmarks[33];
+    const eyeB = landmarks[263];
+    const rollDeg =
+      eyeA && eyeB
+        ? Math.atan2(
+            (eyeB.y - eyeA.y) * video.videoHeight,
+            (eyeB.x - eyeA.x) * video.videoWidth
+          ) *
+          (180 / Math.PI)
+        : 0;
+
+    const smileLeft = getBlendshape(result, 'mouthSmileLeft');
+    const smileRight = getBlendshape(result, 'mouthSmileRight');
+    const smileScore = (smileLeft + smileRight) / 2;
+    const leftBlinkScore = getBlendshape(result, 'eyeBlinkLeft');
+    const rightBlinkScore = getBlendshape(result, 'eyeBlinkRight');
+
+    const isCenteredInOval =
+      Math.abs(centerX - 0.5) <= 0.16 && Math.abs(centerY - 0.48) <= 0.18;
+
+    let distanceHint: 'ok' | 'too_far' | 'too_close' = 'ok';
+    if (faceWidth < 0.2) distanceHint = 'too_far';
+    else if (faceWidth > 0.78) distanceHint = 'too_close';
+
+    return {
+      faceCount,
+      yawDeg,
+      pitchDeg,
+      rollDeg,
+      smileScore,
+      leftBlinkScore,
+      rightBlinkScore,
+      centerX,
+      centerY,
+      faceWidth,
+      faceHeight,
+      isCenteredInOval,
+      isGoodDistance: distanceHint === 'ok',
+      distanceHint,
+    };
+  }
+
+  dispose(): void {
+    this.landmarker?.close();
+    this.landmarker = null;
+    this.initPromise = null;
+  }
+}
+
+export const livenessDetector = new MediaPipeLivenessDetector();

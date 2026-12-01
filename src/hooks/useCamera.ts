@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export interface UseCameraOptions {
+  preferredFacingMode: 'user' | 'environment';
+  idealWidth?: number;
+  idealHeight?: number;
+  enabled?: boolean;
+}
+
+export interface UseCameraResult {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  stream: MediaStream | null;
+  isReady: boolean;
+  error: string | null;
+  devices: MediaDeviceInfo[];
+  activeDeviceId: string | null;
+  isMirrored: boolean;
+  switchCamera: () => void;
+  retry: () => void;
+}
+
+export function useCamera({
+  preferredFacingMode,
+  idealWidth = 1280,
+  idealHeight = 720,
+  enabled = true,
+}: UseCameraOptions): UseCameraResult {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isReady, setIsReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>(preferredFacingMode);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    setFacingMode(preferredFacingMode);
+    setSelectedDeviceId(null);
+  }, [preferredFacingMode]);
+
+  const stopStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setStream(null);
+    setIsReady(false);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      stopStream();
+      return;
+    }
+
+    let cancelled = false;
+
+    async function startCamera() {
+      stopStream();
+      setError(null);
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setError(
+          'Trình duyệt không hỗ trợ truy cập camera (cần chạy trên HTTPS hoặc localhost).'
+        );
+        return;
+      }
+
+      const videoConstraints: MediaTrackConstraints = {
+        width: { ideal: idealWidth },
+        height: { ideal: idealHeight },
+      };
+
+      if (selectedDeviceId) {
+        videoConstraints.deviceId = { exact: selectedDeviceId };
+      } else {
+        videoConstraints.facingMode = { ideal: facingMode };
+      }
+
+      try {
+        const mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false,
+        });
+
+        if (cancelled) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        streamRef.current = mediaStream;
+        setStream(mediaStream);
+
+        const videoTrack = mediaStream.getVideoTracks()[0];
+        const settings = videoTrack?.getSettings();
+        if (settings?.deviceId) {
+          setActiveDeviceId(settings.deviceId);
+        }
+
+        try {
+          const allDevices = await navigator.mediaDevices.enumerateDevices();
+          if (!cancelled) {
+            setDevices(allDevices.filter((d) => d.kind === 'videoinput'));
+          }
+        } catch {
+          // ignore enumerateDevices failure
+        }
+
+        const videoEl = videoRef.current;
+        if (videoEl) {
+          videoEl.srcObject = mediaStream;
+          videoEl.onloadedmetadata = () => {
+            if (cancelled) return;
+            videoEl
+              .play()
+              .then(() => {
+                if (!cancelled) setIsReady(true);
+              })
+              .catch(() => {
+                if (!cancelled) setIsReady(true);
+              });
+          };
+        }
+      } catch (err) {
+        if (cancelled) return;
+        const e = err as DOMException;
+        if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
+          setError('Bạn chưa cấp quyền sử dụng camera. Vui lòng cho phép quyền camera trên trình duyệt.');
+        } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+          setError('Không tìm thấy camera trên thiết bị này.');
+        } else {
+          setError(`Không thể mở camera: ${e.message || e.name}`);
+        }
+      }
+    }
+
+    startCamera();
+
+    return () => {
+      cancelled = true;
+      stopStream();
+    };
+  }, [enabled, facingMode, idealWidth, idealHeight, selectedDeviceId, retryCount, stopStream]);
+
+  const switchCamera = useCallback(() => {
+    if (devices.length >= 2) {
+      const idx = devices.findIndex((d) => d.deviceId === activeDeviceId);
+      const next = devices[(idx + 1) % devices.length];
+      if (next) {
+        setSelectedDeviceId(next.deviceId);
+        return;
+      }
+    }
+    setSelectedDeviceId(null);
+    setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
+  }, [devices, activeDeviceId]);
+
+  const retry = useCallback(() => {
+    setRetryCount((c) => c + 1);
+  }, []);
+
+  const isMirrored = facingMode === 'user' && !selectedDeviceId
+    ? true
+    : preferredFacingMode === 'user' && devices.length <= 1;
+
+  return {
+    videoRef,
+    stream,
+    isReady,
+    error,
+    devices,
+    activeDeviceId,
+    isMirrored,
+    switchCamera,
+    retry,
+  };
+}
