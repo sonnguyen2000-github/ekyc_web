@@ -53,33 +53,33 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-              <ShieldCheck className="h-5 w-5" />
+    <div className="safe-pt safe-pb flex min-h-[100dvh] flex-col bg-slate-950 text-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-3 py-2.5 sm:px-6 sm:py-3.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400 sm:h-9 sm:w-9">
+              <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
-              <h1 className="text-sm font-bold tracking-tight text-white sm:text-base">
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
                 eKYC Web Verification
               </h1>
-              <p className="text-[11px] text-slate-400">
+              <p className="hidden text-[11px] text-slate-400 sm:block">
                 CCCD TFLite 4-Corner Auto Capture &amp; MediaPipe Liveness
               </p>
             </div>
           </div>
 
-          <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300">
+          <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 sm:py-1">
             Demo Mode
           </span>
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-5 sm:py-7">
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3 px-3 py-3 sm:gap-5 sm:px-6 sm:py-6">
         <StepIndicator currentStep={step} />
 
-        <section className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-4 shadow-xl sm:p-6">
+        <section className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-3 shadow-xl sm:p-6">
           {step === 'FRONT_CARD' && (
             <CardCaptureStep
               expectedPose="FRONT"

@@ -17,7 +17,7 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
 
   return (
     <nav aria-label="eKYC progress" className="w-full">
-      <ol className="grid grid-cols-4 gap-2">
+      <ol className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
         {STEPS.map((step, idx) => {
           const Icon = step.icon;
           const isDone = idx < currentIdx;
@@ -26,7 +26,7 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
           return (
             <li
               key={step.id}
-              className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ${
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-center transition-colors sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:py-2 sm:text-left ${
                 isCurrent
                   ? 'border-sky-500/70 bg-sky-500/15 text-sky-200'
                   : isDone
@@ -35,7 +35,7 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
               }`}
             >
               <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:h-6 sm:w-6 ${
                   isCurrent
                     ? 'bg-sky-500 text-slate-950'
                     : isDone
@@ -43,9 +43,9 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
                       : 'bg-slate-800 text-slate-400'
                 }`}
               >
-                {isDone ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+                {isDone ? <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> : <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />}
               </span>
-              <span className="truncate text-xs font-medium">
+              <span className="max-w-full truncate text-[10px] font-medium leading-tight sm:text-xs">
                 <span className="hidden sm:inline">{step.label}</span>
                 <span className="sm:hidden">{step.shortLabel}</span>
               </span>

@@ -221,12 +221,14 @@ export class MediaPipeLivenessDetector {
         Math.atan2(-r12, Math.sqrt(r02 * r02 + r22 * r22)) * (180 / Math.PI);
     }
 
-    // Compute roll cleanly from outer eye corners (#33 & #263)
+    // Compute roll cleanly from outer eye corners (#33 = user's right eye, #263 = user's left eye).
+    // Negated because image Y grows downward: tilting user's right lowers #33 (dy < 0) -> positive rollDeg;
+    // tilting user's left lowers #263 (dy > 0) -> negative rollDeg.
     const eyeA = landmarks[33];
     const eyeB = landmarks[263];
     const rollDeg =
       eyeA && eyeB
-        ? Math.atan2(
+        ? -Math.atan2(
             (eyeB.y - eyeA.y) * video.videoHeight,
             (eyeB.x - eyeA.x) * video.videoWidth
           ) *

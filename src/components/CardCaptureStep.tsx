@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  FlipHorizontal2,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -76,13 +77,28 @@ export function CardCaptureStep({
   const stableFramesRef = useRef(0);
   const capturingRef = useRef(false);
 
-  const { videoRef, isReady: cameraReady, error: cameraError, switchCamera, retry } =
-    useCamera({
+  const {
+    videoRef,
+    isReady: cameraReady,
+    error: cameraError,
+    isMirrored: autoMirrored,
+    activeDeviceId,
+    switchCamera,
+    retry,
+  } = useCamera({
       preferredFacingMode: 'environment',
       idealWidth: 1280,
       idealHeight: 720,
       enabled: !previewCard,
     });
+
+  const [mirrorOverride, setMirrorOverride] = useState<boolean | null>(null);
+  const isMirrored = mirrorOverride ?? autoMirrored;
+
+  // Reset manual mirror override when switching camera
+  useEffect(() => {
+    setMirrorOverride(null);
+  }, [activeDeviceId]);
 
   // Load TFLite model once
   useEffect(() => {
@@ -164,10 +180,13 @@ export function CardCaptureStep({
         offsetY = (ch - vh * scale) / 2;
       }
 
-      const pts = detection.corners.map((p) => ({
-        x: p.x * scale + offsetX,
-        y: p.y * scale + offsetY,
-      }));
+      const pts = detection.corners.map((p) => {
+        const rawX = p.x * scale + offsetX;
+        return {
+          x: isMirrored ? cw - rawX : rawX,
+          y: p.y * scale + offsetY,
+        };
+      });
 
       const strokeColor =
         tone === 'good'
@@ -211,7 +230,7 @@ export function CardCaptureStep({
       });
       ctx.restore();
     },
-    [videoRef]
+    [isMirrored, videoRef]
   );
 
   const captureFromDetection = useCallback(
@@ -446,54 +465,68 @@ export function CardCaptureStep({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3 sm:gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold text-white">
+          <h2 className="text-base font-semibold text-white sm:text-lg">
             Chụp {expectedPose === 'FRONT' ? 'mặt trước' : 'mặt sau'} thẻ CCCD
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="hidden text-xs text-slate-400 sm:block">
             Model TFLite tự động nhận diện 4 góc &amp; nắn phẳng theo chuẩn 1600×1000
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setAutoCapture((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+            className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
               autoCapture
                 ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
                 : 'border-slate-700 bg-slate-900 text-slate-400'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Tự động: {autoCapture ? 'Bật' : 'Tắt'}
+            <span className="hidden sm:inline">Tự động:</span> {autoCapture ? 'Bật' : 'Tắt'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMirrorOverride(!isMirrored)}
+            title="Lật gương preview (không ảnh hưởng ảnh chụp OCR)"
+            className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
+              isMirrored
+                ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <FlipHorizontal2 className="h-3.5 w-3.5" />
+            <span className="hidden xs:inline sm:inline">Gương</span>
           </button>
           <button
             type="button"
             onClick={switchCamera}
             title="Đổi camera"
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+            className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 active:scale-[0.98]"
           >
             <SwitchCamera className="h-3.5 w-3.5" />
-            Đổi cam
+            <span className="hidden sm:inline">Đổi cam</span>
           </button>
         </div>
       </div>
 
-      {/* Camera viewport */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-slate-800 bg-black sm:aspect-[16/10]">
+      {/* Camera viewport: fits portrait mobile cleanly without scrolling, landscape 16:10 on desktop */}
+      <div className="relative aspect-[3/4] max-h-[56dvh] w-full overflow-hidden rounded-2xl border border-slate-800 bg-black sm:aspect-[16/10] sm:max-h-[520px]">
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
+          style={isMirrored ? { transform: 'scaleX(-1)' } : undefined}
           className="h-full w-full object-cover"
         />
 
         {/* Guide frame overlay (fallback & alignment aid) */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-5 sm:p-8">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:p-8">
           <div
             className={`relative aspect-[16/10] w-full max-w-[540px] rounded-2xl border-2 border-dashed transition-colors ${
               statusTone === 'good'

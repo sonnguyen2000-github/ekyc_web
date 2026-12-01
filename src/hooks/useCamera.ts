@@ -34,6 +34,7 @@ export function useCamera({
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>(preferredFacingMode);
+  const [isMirrored, setIsMirrored] = useState(preferredFacingMode === 'user');
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -103,10 +104,25 @@ export function useCamera({
           setActiveDeviceId(settings.deviceId);
         }
 
+        // Detect whether active camera is front-facing (should mirror preview) or rear-facing
+        const actualFacing = settings?.facingMode;
+        const trackLabel = videoTrack?.label || '';
+        let nextMirrored: boolean;
+        if (actualFacing === 'environment') {
+          nextMirrored = false;
+        } else if (actualFacing === 'user') {
+          nextMirrored = true;
+        } else {
+          const looksLikeRear = /\b(back|rear|environment|desk view)\b/i.test(trackLabel);
+          nextMirrored = !looksLikeRear;
+        }
+        setIsMirrored(nextMirrored);
+
         try {
           const allDevices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = allDevices.filter((d) => d.kind === 'videoinput');
           if (!cancelled) {
-            setDevices(allDevices.filter((d) => d.kind === 'videoinput'));
+            setDevices(videoInputs);
           }
         } catch {
           // ignore enumerateDevices failure
@@ -164,10 +180,6 @@ export function useCamera({
   const retry = useCallback(() => {
     setRetryCount((c) => c + 1);
   }, []);
-
-  const isMirrored = facingMode === 'user' && !selectedDeviceId
-    ? true
-    : preferredFacingMode === 'user' && devices.length <= 1;
 
   return {
     videoRef,
