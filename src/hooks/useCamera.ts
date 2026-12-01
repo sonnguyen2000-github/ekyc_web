@@ -16,6 +16,7 @@ export interface UseCameraResult {
   activeDeviceId: string | null;
   isMirrored: boolean;
   switchCamera: () => void;
+  triggerFocus: () => void;
   retry: () => void;
 }
 
@@ -104,6 +105,22 @@ export function useCamera({
           setActiveDeviceId(settings.deviceId);
         }
 
+        // Request continuous autofocus when supported by the camera/browser (e.g. Android Chrome rear cam)
+        if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+          try {
+            const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
+              focusMode?: string[];
+            };
+            if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+              await videoTrack.applyConstraints({
+                advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+              });
+            }
+          } catch {
+            // Focus constraints are best-effort; ignore on browsers that reject them
+          }
+        }
+
         // Detect whether active camera is front-facing (should mirror preview) or rear-facing
         const actualFacing = settings?.facingMode;
         const trackLabel = videoTrack?.label || '';
@@ -177,6 +194,40 @@ export function useCamera({
     setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
   }, [devices, activeDeviceId]);
 
+  const triggerFocus = useCallback(() => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || typeof track.getCapabilities !== 'function') return;
+    const caps = track.getCapabilities() as MediaTrackCapabilities & {
+      focusMode?: string[];
+    };
+    if (!Array.isArray(caps.focusMode)) return;
+
+    if (caps.focusMode.includes('single-shot')) {
+      void track
+        .applyConstraints({
+          advanced: [{ focusMode: 'single-shot' } as MediaTrackConstraintSet],
+        })
+        .then(() => {
+          if (caps.focusMode?.includes('continuous')) {
+            window.setTimeout(() => {
+              void track
+                .applyConstraints({
+                  advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+                })
+                .catch(() => {});
+            }, 600);
+          }
+        })
+        .catch(() => {});
+    } else if (caps.focusMode.includes('continuous')) {
+      void track
+        .applyConstraints({
+          advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+        })
+        .catch(() => {});
+    }
+  }, []);
+
   const retry = useCallback(() => {
     setRetryCount((c) => c + 1);
   }, []);
@@ -190,6 +241,7 @@ export function useCamera({
     activeDeviceId,
     isMirrored,
     switchCamera,
+    triggerFocus,
     retry,
   };
 }

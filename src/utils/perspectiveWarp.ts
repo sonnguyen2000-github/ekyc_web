@@ -315,3 +315,90 @@ export function canvasToJpegBlob(
     );
   });
 }
+
+/**
+ * Computes average normalized displacement of 4 corners between consecutive frames.
+ * Returns a fraction of frame diagonal (e.g. 0.015 = 1.5% movement).
+ */
+export function computeCornerDisplacement(
+  prev: [Point2D, Point2D, Point2D, Point2D],
+  next: [Point2D, Point2D, Point2D, Point2D],
+  frameWidth: number,
+  frameHeight: number
+): number {
+  const diag = Math.hypot(frameWidth, frameHeight) || 1;
+  let total = 0;
+  for (let i = 0; i < 4; i++) {
+    total += Math.hypot(next[i].x - prev[i].x, next[i].y - prev[i].y);
+  }
+  return total / 4 / diag;
+}
+
+/**
+ * Fast sharpness score (Laplacian variance) computed on the bounding-box ROI of the card
+ * inside a raw frame canvas, without running a full perspective warp first.
+ */
+function estimateSharpnessInCardRoi(
+  frameCanvas: HTMLCanvasElement,
+  corners: [Point2D, Point2D, Point2D, Point2D]
+): number {
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const minX = Math.max(0, Math.min(...xs));
+  const minY = Math.max(0, Math.min(...ys));
+  const maxX = Math.min(frameCanvas.width, Math.max(...xs));
+  const maxY = Math.min(frameCanvas.height, Math.max(...ys));
+  const roiW = Math.max(1, maxX - minX);
+  const roiH = Math.max(1, maxY - minY);
+
+  const sampleW = 200;
+  const sampleH = 125;
+  const tmp = document.createElement('canvas');
+  tmp.width = sampleW;
+  tmp.height = sampleH;
+  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 100;
+  ctx.drawImage(frameCanvas, minX, minY, roiW, roiH, 0, 0, sampleW, sampleH);
+  return estimateSharpness(tmp);
+}
+
+/**
+ * Captures a short burst of video frames and selects the sharpest frame within the card ROI.
+ */
+export async function captureSharpestBurstFrame(
+  video: HTMLVideoElement,
+  corners: [Point2D, Point2D, Point2D, Point2D],
+  burstCount = 4,
+  intervalMs = 80
+): Promise<{ frameCanvas: HTMLCanvasElement; sharpness: number }> {
+  let bestCanvas: HTMLCanvasElement | null = null;
+  let bestSharpness = -1;
+
+  for (let i = 0; i < burstCount; i++) {
+    if (i > 0) {
+      await new Promise((r) => window.setTimeout(r, intervalMs));
+    }
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (vw === 0 || vh === 0) continue;
+
+    const frame = document.createElement('canvas');
+    frame.width = vw;
+    frame.height = vh;
+    const ctx = frame.getContext('2d');
+    if (!ctx) continue;
+    ctx.drawImage(video, 0, 0, vw, vh);
+
+    const score = estimateSharpnessInCardRoi(frame, corners);
+    if (score > bestSharpness) {
+      bestSharpness = score;
+      bestCanvas = frame;
+    }
+  }
+
+  if (!bestCanvas) {
+    throw new Error('Không thể lấy frame từ camera');
+  }
+
+  return { frameCanvas: bestCanvas, sharpness: bestSharpness };
+}

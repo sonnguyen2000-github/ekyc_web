@@ -22,8 +22,9 @@ import {
 import { playAudioPrompt } from '../utils/audio';
 import {
   canvasToJpegBlob,
+  captureSharpestBurstFrame,
+  computeCornerDisplacement,
   cropGuideFrame,
-  estimateSharpness,
   warpCardPerspective,
 } from '../utils/perspectiveWarp';
 
@@ -35,8 +36,9 @@ interface CardCaptureStepProps {
   onBack?: () => void;
 }
 
-const STABLE_FRAMES_REQUIRED = 3;
-const MIN_SHARPNESS = 18;
+const STABLE_FRAMES_REQUIRED = 4;
+const MAX_CORNER_DISPLACEMENT = 0.015; // 1.5% of frame diagonal
+const MIN_SHARPNESS = 22;
 
 function isCardFamilyCompatible(
   frontType: NationalIdType | undefined,
@@ -75,6 +77,7 @@ export function CardCaptureStep({
 
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const stableFramesRef = useRef(0);
+  const lastCornersRef = useRef<CardDetectionResult['corners'] | null>(null);
   const capturingRef = useRef(false);
 
   const {
@@ -84,11 +87,12 @@ export function CardCaptureStep({
     isMirrored: autoMirrored,
     activeDeviceId,
     switchCamera,
+    triggerFocus,
     retry,
   } = useCamera({
       preferredFacingMode: 'environment',
-      idealWidth: 1280,
-      idealHeight: 720,
+      idealWidth: 1920,
+      idealHeight: 1080,
       enabled: !previewCard,
     });
 
@@ -239,22 +243,30 @@ export function CardCaptureStep({
       if (!video || capturingRef.current) return;
       capturingRef.current = true;
       setIsCapturing(true);
+      setStatusTone('good');
+      setStatusMessage('Đang chụp liên thanh & chọn ảnh sắc nét nhất...');
 
       try {
-        const outW = detection.cardType === 'PASSPORT' ? 1800 : 1600;
-        const outH = 1000;
-        const warpedCanvas = warpCardPerspective(video, detection.corners, outW, outH);
-        const sharpness = estimateSharpness(warpedCanvas);
+        const { frameCanvas, sharpness } = await captureSharpestBurstFrame(
+          video,
+          detection.corners,
+          4,
+          80
+        );
 
         if (sharpness < MIN_SHARPNESS) {
+          triggerFocus();
           setStatusTone('warn');
-          setStatusMessage('Ảnh hơi mờ, vui lòng giữ chắc tay thêm chút...');
-          stableFramesRef.current = Math.max(0, STABLE_FRAMES_REQUIRED - 1);
+          setStatusMessage('Ảnh chưa đủ nét — Đang lấy nét lại, giữ chắc tay...');
+          stableFramesRef.current = Math.max(0, STABLE_FRAMES_REQUIRED - 2);
           setStableCount(stableFramesRef.current);
           return;
         }
 
-        const { blob, dataUrl } = await canvasToJpegBlob(warpedCanvas, 0.92);
+        const outW = detection.cardType === 'PASSPORT' ? 1800 : 1600;
+        const outH = 1000;
+        const warpedCanvas = warpCardPerspective(frameCanvas, detection.corners, outW, outH);
+        const { blob, dataUrl } = await canvasToJpegBlob(warpedCanvas, 0.93);
         playAudioPrompt('/audio/ding.mp3', muted);
 
         setPreviewCard({
@@ -272,7 +284,7 @@ export function CardCaptureStep({
         setIsCapturing(false);
       }
     },
-    [muted, videoRef]
+    [muted, triggerFocus, videoRef]
   );
 
   const handleManualCapture = useCallback(async () => {
@@ -317,6 +329,7 @@ export function CardCaptureStep({
       const detection = cardDetector.detect(video);
       if (!detection) {
         stableFramesRef.current = 0;
+        lastCornersRef.current = null;
         setStableCount(0);
         setDetectedCardLabel(null);
         setStatusTone('neutral');
@@ -361,9 +374,30 @@ export function CardCaptureStep({
         return;
       }
 
-      // Valid detection!
-      drawOverlay(detection, 'good');
+      // Valid detection -> check 4-corner anti-shake stability!
       if (autoCapture) {
+        const prevCorners = lastCornersRef.current;
+        const displacement = prevCorners
+          ? computeCornerDisplacement(
+              prevCorners,
+              detection.corners,
+              video.videoWidth,
+              video.videoHeight
+            )
+          : 0;
+        lastCornersRef.current = detection.corners;
+
+        if (prevCorners && displacement > MAX_CORNER_DISPLACEMENT) {
+          // Card is moving/shaking -> hold back capture until steady
+          stableFramesRef.current = 1;
+          setStableCount(1);
+          setStatusTone('warn');
+          setStatusMessage('Thẻ đang rung — Giữ chắc tay để lấy nét...');
+          drawOverlay(detection, 'warn');
+          return;
+        }
+
+        drawOverlay(detection, 'good');
         const nextCount = stableFramesRef.current + 1;
         stableFramesRef.current = nextCount;
         setStableCount(Math.min(nextCount, STABLE_FRAMES_REQUIRED));
@@ -376,6 +410,7 @@ export function CardCaptureStep({
           void captureFromDetection(detection);
         }
       } else {
+        drawOverlay(detection, 'good');
         setStatusTone('good');
         setStatusMessage(
           `Đã nhận diện 4 góc (${CARD_TYPE_LABELS[detection.cardType]}) — Bấm chụp`
@@ -515,7 +550,11 @@ export function CardCaptureStep({
       </div>
 
       {/* Camera viewport: fits portrait mobile cleanly without scrolling, landscape 16:10 on desktop */}
-      <div className="relative aspect-[3/4] max-h-[56dvh] w-full overflow-hidden rounded-2xl border border-slate-800 bg-black sm:aspect-[16/10] sm:max-h-[520px]">
+      <div
+        onClick={triggerFocus}
+        title="Chạm để lấy nét lại"
+        className="relative aspect-[3/4] max-h-[56dvh] w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-800 bg-black sm:aspect-[16/10] sm:max-h-[520px]"
+      >
         <video
           ref={videoRef}
           autoPlay
