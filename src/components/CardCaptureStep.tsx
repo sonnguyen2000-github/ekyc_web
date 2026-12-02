@@ -3,7 +3,6 @@ import {
   Camera,
   CheckCircle2,
   FlipHorizontal2,
-  Info,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -11,6 +10,7 @@ import {
   SwitchCamera,
   AlertTriangle,
 } from 'lucide-react';
+import { CardCaptureGuide } from './CardCaptureGuide';
 import { useCamera } from '../hooks/useCamera';
 import { cardDetector } from '../services/cardDetector';
 import {
@@ -680,18 +680,8 @@ export function CardCaptureStep({
         </p>
       )}
 
-      {/* Capture tips (inspired by Android SDK + glare/blur guard) */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/60 px-3 py-2.5 text-[11px] text-slate-300">
-        <div className="mb-1 flex items-center gap-1.5 font-semibold text-sky-300">
-          <Info className="h-3.5 w-3.5 shrink-0" />
-          Hướng dẫn chụp {expectedPose === 'FRONT' ? 'mặt trước' : 'mặt sau'} thẻ
-        </div>
-        <ul className="grid grid-cols-1 gap-1 text-slate-400 sm:grid-cols-3 sm:gap-2">
-          <li>• Hãy để phần thông tin thẻ vào trọn trong khung, thấy rõ 4 góc.</li>
-          <li>• Chụp nơi đủ sáng, tránh ánh đèn chiếu thẳng gây lóa/bóng mờ.</li>
-          <li>• Giữ chắc tay 1 giây để hệ thống tự động lấy nét và chụp.</li>
-        </ul>
-      </div>
+      {/* Visual capture guide */}
+      <CardCaptureGuide />
 
       {/* Action bar */}
       <div className="flex items-center justify-between gap-3">
