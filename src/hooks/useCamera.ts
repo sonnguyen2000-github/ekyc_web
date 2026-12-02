@@ -74,22 +74,44 @@ export function useCamera({
         return;
       }
 
-      const videoConstraints: MediaTrackConstraints = {
-        width: { ideal: idealWidth },
-        height: { ideal: idealHeight },
+      const buildConstraints = (exactFacing: boolean): MediaTrackConstraints => {
+        const c: MediaTrackConstraints = {
+          width: { ideal: idealWidth },
+          height: { ideal: idealHeight },
+        };
+        if (selectedDeviceId) {
+          c.deviceId = { exact: selectedDeviceId };
+        } else {
+          c.facingMode = exactFacing ? { exact: facingMode } : { ideal: facingMode };
+        }
+        return c;
       };
 
-      if (selectedDeviceId) {
-        videoConstraints.deviceId = { exact: selectedDeviceId };
-      } else {
-        videoConstraints.facingMode = { ideal: facingMode };
-      }
-
       try {
-        const mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints,
-          audio: false,
-        });
+        let mediaStream: MediaStream;
+        try {
+          // Try exact facingMode first so mobile browsers strictly pick rear/front cam
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: buildConstraints(!selectedDeviceId),
+            audio: false,
+          });
+        } catch (firstErr) {
+          const fe = firstErr as DOMException;
+          if (
+            !selectedDeviceId &&
+            (fe.name === 'OverconstrainedError' ||
+              fe.name === 'NotFoundError' ||
+              fe.name === 'ConstraintNotSatisfiedError')
+          ) {
+            // Desktop webcams don't have 'environment' -> fallback to ideal
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+              video: buildConstraints(false),
+              audio: false,
+            });
+          } else {
+            throw firstErr;
+          }
+        }
 
         if (cancelled) {
           mediaStream.getTracks().forEach((t) => t.stop());
