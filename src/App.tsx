@@ -14,7 +14,11 @@ import type {
   LivenessResult,
 } from './types/ekyc';
 
-function readParamsFromUrl(): { sessionId: string; customData: string } {
+function readParamsFromUrl(): {
+  sessionId: string;
+  apiKey: string;
+  customData: string;
+} {
   const params = new URLSearchParams(window.location.search);
   const sessionId = (
     params.get('session') ||
@@ -22,16 +26,30 @@ function readParamsFromUrl(): { sessionId: string; customData: string } {
     params.get('sessionid') ||
     ''
   ).trim();
+  const apiKey = (
+    params.get('api_key') ||
+    params.get('apiKey') ||
+    ''
+  ).trim();
   const customData = (params.get('custom_data') || '').trim();
-  return { sessionId, customData };
+  return { sessionId, apiKey, customData };
 }
 
-function updateUrlSessionQuery(sessionId: string, customData?: string): void {
+function updateUrlSessionQuery(
+  sessionId: string,
+  apiKey?: string,
+  customData?: string
+): void {
   const url = new URL(window.location.href);
   if (sessionId) {
     url.searchParams.set('session', sessionId);
   } else {
     url.searchParams.delete('session');
+  }
+  if (apiKey) {
+    url.searchParams.set('api_key', apiKey);
+  } else {
+    url.searchParams.delete('api_key');
   }
   if (customData) {
     url.searchParams.set('custom_data', customData);
@@ -44,6 +62,7 @@ function updateUrlSessionQuery(sessionId: string, customData?: string): void {
 export function App() {
   const initialParams = useRef(readParamsFromUrl());
   const [sessionId, setSessionId] = useState<string>(initialParams.current.sessionId);
+  const [apiKey, setApiKey] = useState<string>(initialParams.current.apiKey);
   const [customData, setCustomData] = useState<string>(initialParams.current.customData);
   const [step, setStep] = useState<EkycStep>(
     initialParams.current.sessionId ? 'FRONT_CARD' : 'SESSION_SETUP'
@@ -92,7 +111,9 @@ export function App() {
         'info',
         'INIT',
         `Nhận session từ URL query: ${initialParams.current.sessionId}`,
-        'Chạy thẳng luồng Production (không dùng API Key)'
+        initialParams.current.apiKey
+          ? 'Đã có api_key trên URL — Chạy thẳng luồng Production'
+          : 'Chưa có api_key trên URL (có thể nhập ở bước cuối)'
       );
     } else {
       appendLog(
@@ -103,14 +124,20 @@ export function App() {
     }
   }, [appendLog]);
 
-  const handleStartWithSession = (newSessionId: string, newCustomData: string) => {
-    updateUrlSessionQuery(newSessionId, newCustomData);
-    setSessionId(newSessionId);
+  const handleStartWithSession = (
+    newSessionId: string,
+    newApiKey: string,
+    newCustomData: string
+  ) => {
+    const cleanSession = String(newSessionId);
+    updateUrlSessionQuery(cleanSession, newApiKey, newCustomData);
+    setSessionId(cleanSession);
+    setApiKey(newApiKey);
     setCustomData(newCustomData);
     appendLog(
       'info',
       'URL_QUERY',
-      `Đã gắn ?session=${newSessionId} lên URL query`,
+      `Đã gắn ?session=${cleanSession}${newApiKey ? '&api_key=...' : ''} lên URL query`,
       'Chuyển sang bước 1: Chụp CCCD mặt trước'
     );
     setStep('FRONT_CARD');
@@ -119,6 +146,7 @@ export function App() {
   const handleStartOfflineDemo = () => {
     updateUrlSessionQuery('');
     setSessionId('');
+    setApiKey('');
     setCustomData('');
     setStep('FRONT_CARD');
   };
@@ -256,6 +284,7 @@ export function App() {
             <ReviewStep
               session={session}
               initialSessionId={sessionId}
+              initialApiKey={apiKey}
               customData={customData}
               onLog={appendLog}
               onJumpToStep={(target) => setStep(target)}

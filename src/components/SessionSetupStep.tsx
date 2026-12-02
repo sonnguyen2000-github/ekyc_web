@@ -14,7 +14,7 @@ import {
 } from '../services/ekycApi';
 
 interface SessionSetupStepProps {
-  onStartWithSession: (sessionId: string, customData: string) => void;
+  onStartWithSession: (sessionId: string, apiKey: string, customData: string) => void;
   onStartOfflineDemo: () => void;
   onLog: (
     level: 'info' | 'success' | 'warn' | 'error',
@@ -54,7 +54,7 @@ export function SessionSetupStep({
         customData.trim()
       );
       onLog('success', 'SESSION_WS', `Tạo session thành công: ${sessionId}`);
-      onStartWithSession(sessionId, customData.trim());
+      onStartWithSession(sessionId, apiKey.trim(), customData.trim());
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Không thể tạo session qua WebSocket';
@@ -69,7 +69,7 @@ export function SessionSetupStep({
     const trimmed = manualSession.trim();
     if (!trimmed) return;
     onLog('info', 'SESSION_MANUAL', `Sử dụng session nhập tay: ${trimmed}`);
-    onStartWithSession(trimmed, customData.trim());
+    onStartWithSession(trimmed, apiKey.trim(), customData.trim());
   };
 
   return (

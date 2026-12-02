@@ -30,6 +30,7 @@ import {
 interface ReviewStepProps {
   session: EkycSessionData;
   initialSessionId?: string;
+  initialApiKey?: string;
   customData?: string;
   onLog?: (
     level: 'info' | 'success' | 'warn' | 'error',
@@ -84,13 +85,14 @@ function renderScoreBadge(score?: number) {
 export function ReviewStep({
   session,
   initialSessionId = '',
+  initialApiKey = '',
   customData = '',
   onLog,
   onJumpToStep,
   onRestart,
 }: ReviewStepProps) {
   const [sessionId, setSessionId] = useState(() => String(initialSessionId ?? ''));
-  const [testApiKey, setTestApiKey] = useState(DEMO_TEST_API_KEY);
+  const [apiKey, setApiKey] = useState(() => initialApiKey || DEMO_TEST_API_KEY);
   const [creatingSession, setCreatingSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function ReviewStep({
     setCreatingSession(true);
     setSubmitError(null);
     try {
-      const created = await createTestSessionViaWs(PROD_WS_URL, testApiKey.trim());
+      const created = await createTestSessionViaWs(PROD_WS_URL, apiKey.trim());
       setSessionId(created);
     } catch (err) {
       setSubmitError(
@@ -118,6 +120,7 @@ export function ReviewStep({
     setSubmitting(true);
     setSubmitError(null);
     const cleanSession = String(sessionId ?? '').trim();
+    const cleanApiKey = apiKey.trim();
     onLog?.(
       'info',
       'API_VERIFY',
@@ -127,6 +130,7 @@ export function ReviewStep({
       const res = await submitEkycToServer(session, {
         apiBaseUrl: DEFAULT_API_BASE_URL,
         session: cleanSession,
+        apiKey: cleanApiKey,
         origin: 'web',
         customData: customData || undefined,
       });
@@ -365,45 +369,52 @@ export function ReviewStep({
         </div>
 
         <div className="mt-3 flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium text-slate-300">
-              Session ID {hasUrlSession ? '(Nhận từ URL query — không gửi API key)' : '(Nhập sẵn hoặc tạo mới để test)'}
-            </label>
-            <input
-              type="text"
-              value={sessionId}
-              onChange={(e) => setSessionId(e.target.value)}
-              placeholder="Ví dụ: 3623591969030144 (hoặc bấm Tạo Session Test bên dưới)"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[11px] font-medium text-slate-300">
+                Session ID {hasUrlSession ? '(từ URL query)' : ''}
+              </label>
+              <input
+                type="text"
+                value={sessionId}
+                onChange={(e) => setSessionId(e.target.value)}
+                placeholder="Ví dụ: 3623591969030144"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center gap-1 text-[11px] font-medium text-slate-300">
+                <KeyRound className="h-3 w-3 text-amber-400" />
+                API Key {initialApiKey ? '(từ URL query)' : '(mặc định key test)'}
+              </label>
+              <input
+                type="text"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="Nhập api_key..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
           </div>
 
           {!hasUrlSession && (
-            <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <label className="mb-1 flex items-center gap-1 text-[11px] text-slate-400">
-                  <KeyRound className="h-3 w-3 text-amber-400" />
-                  API Key test (chỉ dùng để gọi WebSocket tạo Session test)
-                </label>
-                <input
-                  type="text"
-                  value={testApiKey}
-                  onChange={(e) => setTestApiKey(e.target.value)}
-                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-                />
-              </div>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2">
+              <span className="text-[11px] text-slate-400">
+                Chưa có Session ID? Tạo nhanh qua WebSocket bằng API Key ở trên.
+              </span>
               <button
                 type="button"
-                disabled={creatingSession || !testApiKey.trim()}
+                disabled={creatingSession || !apiKey.trim()}
                 onClick={handleCreateTestSession}
-                className="flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
+                className="flex min-h-[32px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
               >
                 {creatingSession ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Sparkles className="h-3.5 w-3.5" />
                 )}
-                Tạo Session Test (WS)
+                Tạo Session (WS)
               </button>
             </div>
           )}
@@ -554,7 +565,7 @@ export function ReviewStep({
 
           <button
             type="button"
-            disabled={submitting || !String(sessionId ?? '').trim()}
+            disabled={submitting || !String(sessionId ?? '').trim() || !apiKey.trim()}
             onClick={handleSubmitServer}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50 sm:flex-none"
           >
