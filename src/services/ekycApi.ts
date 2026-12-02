@@ -4,7 +4,7 @@ export const DEFAULT_API_BASE_URL = import.meta.env.DEV
   ? '/api-ekyc'
   : 'https://ekyc.mdcsoftware.com.vn/api';
 
-export const PROD_WS_URL = 'wss://ekyc.mdcsoftware.com.vn/';
+export const PROD_WS_URL = 'wss://ekyc.mdcsoftware.com.vn/ws';
 export const DEMO_TEST_API_KEY = '0937dd79679445ee83797a231f3fa87a';
 
 export interface EkycServerConfig {
