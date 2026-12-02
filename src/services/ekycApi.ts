@@ -107,8 +107,8 @@ export function createTestSessionViaWs(
           settled = true;
           window.clearTimeout(timeoutId);
           ws.close();
-          if (msg.Result === 'Success' && msg.session) {
-            resolve(msg.session);
+          if (msg.Result === 'Success' && msg.session !== undefined && msg.session !== null) {
+            resolve(String(msg.session));
           } else {
             reject(new Error(msg.Reason || 'Server từ chối tạo session'));
           }
@@ -249,7 +249,8 @@ export async function submitEkycToServer(
   if (!data.frontCard || !data.liveness) {
     throw new Error('Dữ liệu eKYC chưa đầy đủ');
   }
-  if (!config.session.trim()) {
+  const sessionStr = String(config.session ?? '').trim();
+  if (!sessionStr) {
     throw new Error('Thiếu Session ID để gửi lên server');
   }
 
@@ -259,7 +260,7 @@ export async function submitEkycToServer(
     headers['api-key'] = config.apiKey.trim();
   }
 
-  const matchForm = buildMatchFormData(data, config);
+  const matchForm = buildMatchFormData(data, { ...config, session: sessionStr });
   const matchRes = await fetch(`${base}/v2/verify`, {
     method: 'POST',
     headers,

@@ -89,7 +89,7 @@ export function ReviewStep({
   onJumpToStep,
   onRestart,
 }: ReviewStepProps) {
-  const [sessionId, setSessionId] = useState(initialSessionId);
+  const [sessionId, setSessionId] = useState(() => String(initialSessionId ?? ''));
   const [testApiKey, setTestApiKey] = useState(DEMO_TEST_API_KEY);
   const [creatingSession, setCreatingSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -117,15 +117,16 @@ export function ReviewStep({
   const handleSubmitServer = async () => {
     setSubmitting(true);
     setSubmitError(null);
+    const cleanSession = String(sessionId ?? '').trim();
     onLog?.(
       'info',
       'API_VERIFY',
-      `Đang gửi ảnh + session (${sessionId.trim()}) lên ${DEFAULT_API_BASE_URL}/v2/verify...`
+      `Đang gửi ảnh + session (${cleanSession}) lên ${DEFAULT_API_BASE_URL}/v2/verify...`
     );
     try {
       const res = await submitEkycToServer(session, {
         apiBaseUrl: DEFAULT_API_BASE_URL,
-        session: sessionId.trim(),
+        session: cleanSession,
         origin: 'web',
         customData: customData || undefined,
       });
@@ -553,7 +554,7 @@ export function ReviewStep({
 
           <button
             type="button"
-            disabled={submitting || !sessionId.trim()}
+            disabled={submitting || !String(sessionId ?? '').trim()}
             onClick={handleSubmitServer}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50 sm:flex-none"
           >
