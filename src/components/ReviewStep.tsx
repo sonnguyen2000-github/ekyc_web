@@ -1,13 +1,25 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   FileCode2,
+  KeyRound,
+  Loader2,
   RotateCcw,
   Send,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
-import { submitEkycDemo, type EkycSubmitResult } from '../services/ekycApi';
+import {
+  createTestSessionViaWs,
+  DEFAULT_API_BASE_URL,
+  DEMO_TEST_API_KEY,
+  PROD_WS_URL,
+  submitEkycDemo,
+  submitEkycToServer,
+  type EkycSubmitResult,
+} from '../services/ekycApi';
 import {
   CARD_TYPE_LABELS,
   LIVENESS_ACTION_META,
@@ -17,6 +29,7 @@ import {
 
 interface ReviewStepProps {
   session: EkycSessionData;
+  initialSessionId?: string;
   onJumpToStep: (step: EkycStep) => void;
   onRestart: () => void;
 }
@@ -36,38 +49,110 @@ function downloadUrl(url: string, filename: string): void {
   document.body.removeChild(a);
 }
 
-export function ReviewStep({ session, onJumpToStep, onRestart }: ReviewStepProps) {
-  const [demoResult, setDemoResult] = useState<EkycSubmitResult | null>(null);
+function renderScoreBadge(score?: number) {
+  if (score === 1 || score === 2) {
+    return (
+      <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
+        TRÙNG KHỚP (Score: {score})
+      </span>
+    );
+  }
+  if (score === 3) {
+    return (
+      <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300">
+        NGHI VẤN (Score: {score})
+      </span>
+    );
+  }
+  if (score === -1) {
+    return (
+      <span className="rounded-full bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-300">
+        KHÔNG KHỚP (Score: {score})
+      </span>
+    );
+  }
+  return null;
+}
+
+export function ReviewStep({
+  session,
+  initialSessionId = '',
+  onJumpToStep,
+  onRestart,
+}: ReviewStepProps) {
+  const [sessionId, setSessionId] = useState(initialSessionId);
+  const [testApiKey, setTestApiKey] = useState(DEMO_TEST_API_KEY);
+  const [creatingSession, setCreatingSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitResult, setSubmitResult] = useState<EkycSubmitResult | null>(null);
 
   const { frontCard, backCard, liveness } = session;
+  const hasUrlSession = Boolean(initialSessionId);
+
+  const handleCreateTestSession = async () => {
+    setCreatingSession(true);
+    setSubmitError(null);
+    try {
+      const created = await createTestSessionViaWs(PROD_WS_URL, testApiKey.trim());
+      setSessionId(created);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Không tạo được session qua WebSocket'
+      );
+    } finally {
+      setCreatingSession(false);
+    }
+  };
+
+  const handleSubmitServer = async () => {
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const res = await submitEkycToServer(session, {
+        apiBaseUrl: DEFAULT_API_BASE_URL,
+        session: sessionId.trim(),
+        origin: 'web',
+      });
+      setSubmitResult(res);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Lỗi khi gửi dữ liệu lên server'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handlePackageDemo = async () => {
     setSubmitting(true);
+    setSubmitError(null);
     try {
       const res = await submitEkycDemo(session);
-      setDemoResult(res);
+      setSubmitResult(res);
     } finally {
       setSubmitting(false);
     }
   };
 
   const videoExt = liveness?.videoMimeType.includes('mp4') ? 'mp4' : 'webm';
+  const verifyRes = submitResult?.verifyResponse;
+  const userOcr = verifyRes?.User;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold text-white">
-            Kết quả thu thập eKYC (Chế độ Demo)
+            Xem lại &amp; Gửi xác thực eKYC
           </h2>
           <p className="text-xs text-slate-400">
-            Toàn bộ ảnh thẻ, ảnh mặt thẳng và video liveness đã sẵn sàng để kiểm tra hoặc gửi server
+            Kiểm tra ảnh CCCD, ảnh mặt thẳng &amp; video liveness trước khi gửi lên server Production
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300">
           <ShieldCheck className="h-3.5 w-3.5" />
-          Demo Mode (Chưa gửi server)
+          {hasUrlSession ? 'Session từ URL' : 'Sẵn sàng test Production'}
         </span>
       </div>
 
@@ -245,13 +330,158 @@ export function ReviewStep({ session, onJumpToStep, onRestart }: ReviewStepProps
         </div>
       )}
 
-      {/* Demo API payload preview */}
-      {demoResult && (
-        <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-300">
-            <CheckCircle2 className="h-4 w-4" />
-            Đã đóng gói payload chuẩn server eKYC (Transaction Demo: {demoResult.transactionId})
+      {/* Session & Production Server Box */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-white">
+            Cấu hình Session gửi Server Production
+          </p>
+          <span className="text-[11px] text-slate-400">
+            Endpoint: <code className="text-sky-300">ekyc.mdcsoftware.com.vn/api/v2</code>
+          </span>
+        </div>
+
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] font-medium text-slate-300">
+              Session ID {hasUrlSession ? '(Nhận từ URL query — không gửi API key)' : '(Nhập sẵn hoặc tạo mới để test)'}
+            </label>
+            <input
+              type="text"
+              value={sessionId}
+              onChange={(e) => setSessionId(e.target.value)}
+              placeholder="Ví dụ: 3623591969030144 (hoặc bấm Tạo Session Test bên dưới)"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            />
           </div>
+
+          {!hasUrlSession && (
+            <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label className="mb-1 flex items-center gap-1 text-[11px] text-slate-400">
+                  <KeyRound className="h-3 w-3 text-amber-400" />
+                  API Key test (chỉ dùng để gọi WebSocket tạo Session test)
+                </label>
+                <input
+                  type="text"
+                  value={testApiKey}
+                  onChange={(e) => setTestApiKey(e.target.value)}
+                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={creatingSession || !testApiKey.trim()}
+                onClick={handleCreateTestSession}
+                className="flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                {creatingSession ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Tạo Session Test (WS)
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Error banner */}
+      {submitError && (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <span>{submitError}</span>
+        </div>
+      )}
+
+      {/* Server or Demo Result */}
+      {submitResult && (
+        <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-300">
+              <CheckCircle2 className="h-4 w-4" />
+              {submitResult.mode === 'live'
+                ? `Kết quả từ Server Production (Tx: ${submitResult.transactionId})`
+                : `Đã đóng gói Demo (Tx: ${submitResult.transactionId})`}
+            </div>
+            {renderScoreBadge(verifyRes?.Score)}
+          </div>
+
+          {submitResult.mode === 'live' && (
+            <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-300">
+              <span>
+                Session: <code className="text-sky-300">{submitResult.session}</code>
+              </span>
+              {verifyRes?.Match && (
+                <span>
+                  Match: <strong className="text-white">{verifyRes.Match}</strong>
+                </span>
+              )}
+              <span>
+                Upload Video:{' '}
+                <strong
+                  className={
+                    submitResult.videoUploadStatus === 'uploaded'
+                      ? 'text-emerald-300'
+                      : 'text-amber-300'
+                  }
+                >
+                  {submitResult.videoUploadStatus === 'uploaded'
+                    ? 'Thành công'
+                    : submitResult.videoUploadMessage || submitResult.videoUploadStatus}
+                </strong>
+              </span>
+            </div>
+          )}
+
+          {/* OCR User info returned by BE */}
+          {userOcr && (
+            <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-xs sm:grid-cols-2">
+              {userOcr.Fullname && (
+                <div>
+                  <span className="text-slate-400">Họ và tên: </span>
+                  <strong className="text-white">{userOcr.Fullname}</strong>
+                </div>
+              )}
+              {userOcr.Number && (
+                <div>
+                  <span className="text-slate-400">Số CCCD: </span>
+                  <strong className="text-white">{userOcr.Number}</strong>
+                </div>
+              )}
+              {userOcr.Birthday && (
+                <div>
+                  <span className="text-slate-400">Ngày sinh: </span>
+                  <strong className="text-white">{userOcr.Birthday}</strong>
+                </div>
+              )}
+              {userOcr.Gender && (
+                <div>
+                  <span className="text-slate-400">Giới tính: </span>
+                  <strong className="text-white">{userOcr.Gender}</strong>
+                </div>
+              )}
+              {userOcr.PermanentAddress && (
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400">Thường trú: </span>
+                  <strong className="text-white">{userOcr.PermanentAddress}</strong>
+                </div>
+              )}
+            </div>
+          )}
+
+          {verifyRes && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-[11px] font-medium text-sky-300">
+                Xem JSON thô từ Server (/v2/verify)
+              </summary>
+              <pre className="mt-2 max-h-60 overflow-auto rounded-xl bg-slate-950 p-3 text-[11px] text-slate-300">
+                {JSON.stringify(verifyRes, null, 2)}
+              </pre>
+            </details>
+          )}
+
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-300">
               <thead className="border-b border-emerald-500/20 text-[11px] uppercase text-slate-400">
@@ -263,7 +493,7 @@ export function ReviewStep({ session, onJumpToStep, onRestart }: ReviewStepProps
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono text-[11px]">
-                {demoResult.filesSummary.map((item) => (
+                {submitResult.filesSummary.map((item) => (
                   <tr key={item.field}>
                     <td className="py-1.5 pr-3 text-sky-300">{item.field}</td>
                     <td className="py-1.5 pr-3">{item.name}</td>
@@ -274,34 +504,45 @@ export function ReviewStep({ session, onJumpToStep, onRestart }: ReviewStepProps
               </tbody>
             </table>
           </div>
-          <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
-            <FileCode2 className="h-3.5 w-3.5 text-sky-400" />
-            Khi nối server thật, gọi <code className="text-sky-300">submitEkycToServer()</code> trong{' '}
-            <code className="text-sky-300">src/services/ekycApi.ts</code> (1 API gửi ảnh + 1 API gửi video riêng).
-          </p>
         </div>
       )}
 
       {/* Bottom buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={onRestart}
           className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-medium text-slate-200 transition hover:bg-slate-800"
         >
           <RotateCcw className="h-4 w-4" />
-          Làm lại từ đầu
+          Làm lại
         </button>
 
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={handlePackageDemo}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 sm:flex-none"
-        >
-          <Send className="h-4 w-4" />
-          Kiểm tra đóng gói payload (Demo)
-        </button>
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2.5">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handlePackageDemo}
+            className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 sm:text-sm"
+          >
+            <FileCode2 className="h-4 w-4" />
+            Test đóng gói Demo
+          </button>
+
+          <button
+            type="button"
+            disabled={submitting || !sessionId.trim()}
+            onClick={handleSubmitServer}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50 sm:flex-none"
+          >
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+            Gửi xác thực lên Server
+          </button>
+        </div>
       </div>
     </div>
   );

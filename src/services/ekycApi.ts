@@ -1,32 +1,139 @@
 import type { EkycSessionData } from '../types/ekyc';
 
+export const DEFAULT_API_BASE_URL = import.meta.env.DEV
+  ? '/api-ekyc'
+  : 'https://ekyc.mdcsoftware.com.vn/api';
+
+export const PROD_WS_URL = 'wss://ekyc.mdcsoftware.com.vn/';
+export const DEMO_TEST_API_KEY = '0937dd79679445ee83797a231f3fa87a';
+
 export interface EkycServerConfig {
-  /** Base match endpoint (mirrors Android `AppConfig.getApiServerUrl()`) */
-  matchUrl: string;
-  /** Separate video upload endpoint (mirrors Android `AppConfig.getVideoUploadUrl()`) */
-  videoUploadUrl: string;
-  apiKey: string;
-  session?: string;
+  /** Base API URL (e.g. '/api-ekyc' in dev proxy or 'https://ekyc.mdcsoftware.com.vn/api' in prod) */
+  apiBaseUrl: string;
+  /** Session ID received from URL query (?session=...) or created via test WebSocket */
+  session: string;
+  /** Optional API key (not needed in production when authenticating via session) */
+  apiKey?: string;
   origin?: string;
   customData?: string;
+}
+
+export interface EkycUserOcr {
+  Fullname?: string;
+  Number?: string;
+  Birthday?: string;
+  PermanentAddress?: string;
+  Gender?: string;
+  Nationality?: string;
+  PlaceOfOrigin?: string;
+  ExpiredDate?: string;
+  [key: string]: unknown;
+}
+
+export interface EkycVerifyResponse {
+  Result?: string;
+  Reason?: string;
+  Match?: string;
+  Score?: number;
+  TransactionID?: string;
+  transaction_id?: string;
+  transactionId?: string;
+  User?: EkycUserOcr;
+  [key: string]: unknown;
 }
 
 export interface EkycSubmitResult {
   mode: 'demo' | 'live';
   transactionId: string;
+  session?: string;
   cardType: string;
+  videoUploadStatus?: 'uploaded' | 'skipped' | 'failed';
+  videoUploadMessage?: string;
   filesSummary: {
     name: string;
     field: string;
     mimeType: string;
     sizeBytes: number;
   }[];
-  rawResponse?: unknown;
+  verifyResponse?: EkycVerifyResponse;
 }
 
 /**
- * Builds the exact `multipart/form-data` payload expected by the existing eKYC server
- * (ported directly from `NationalIdRepository.java` lines 305-368).
+ * DEMO/TEST ONLY: Creates a new eKYC session via WebSocket (`create_check`),
+ * matching the exact protocol in `eKYC.js`.
+ * In production, the host web app creates the session on its backend and passes `?session=...` to this web app.
+ */
+export function createTestSessionViaWs(
+  wsUrl = PROD_WS_URL,
+  apiKey = DEMO_TEST_API_KEY,
+  customData = ''
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const ws = new WebSocket(wsUrl);
+
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+        reject(new Error('Hết thời gian kết nối WebSocket tạo session (15s)'));
+      }
+    }, 15_000);
+
+    ws.onopen = () => {
+      ws.send(
+        JSON.stringify({
+          action: 'create_check',
+          api_key: apiKey,
+          origin: 'web',
+          custom_data: customData,
+        })
+      );
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as {
+          action?: string;
+          Result?: string;
+          Reason?: string;
+          session?: string;
+        };
+        if (msg.action === 'create_check') {
+          settled = true;
+          window.clearTimeout(timeoutId);
+          ws.close();
+          if (msg.Result === 'Success' && msg.session) {
+            resolve(msg.session);
+          } else {
+            reject(new Error(msg.Reason || 'Server từ chối tạo session'));
+          }
+        }
+      } catch (err) {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        ws.close();
+        reject(err instanceof Error ? err : new Error('Phản hồi WebSocket không hợp lệ'));
+      }
+    };
+
+    ws.onerror = () => {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        reject(new Error(`Không thể kết nối WebSocket tới ${wsUrl}`));
+      }
+    };
+  });
+}
+
+/**
+ * Builds the `multipart/form-data` payload for `/api/v2/verify`
+ * (ported from `NationalIdRepository.java`).
  */
 export function buildMatchFormData(
   data: EkycSessionData,
@@ -58,8 +165,7 @@ export function buildMatchFormData(
 }
 
 /**
- * Builds the separate video upload `multipart/form-data` payload
- * (ported directly from `NationalIdRepository.java` `sendVideoFile`).
+ * Builds the separate video upload `multipart/form-data` payload for `/api/v2/upload_video`.
  */
 export function buildVideoFormData(
   videoBlob: Blob,
@@ -74,7 +180,7 @@ export function buildVideoFormData(
 }
 
 /**
- * Demo-mode submission: packages and validates all captured assets without calling a remote server.
+ * Demo-mode packaging: validates all captured assets locally without calling a remote server.
  */
 export async function submitEkycDemo(data: EkycSessionData): Promise<EkycSubmitResult> {
   if (!data.frontCard || !data.liveness) {
@@ -132,9 +238,9 @@ export async function submitEkycDemo(data: EkycSessionData): Promise<EkycSubmitR
 }
 
 /**
- * Live-mode submission ready to connect to your existing eKYC server:
- * 1) POST images to `matchUrl` -> receive `transaction_id`
- * 2) POST liveness video to `videoUploadUrl` with `transaction`
+ * Production submission using `session` (no API key required when authenticated via session):
+ * 1) POST `/v2/verify` with images + `session` + `platform=web`
+ * 2) POST `/v2/upload_video` with `verify_video` + `transaction`
  */
 export async function submitEkycToServer(
   data: EkycSessionData,
@@ -143,46 +249,71 @@ export async function submitEkycToServer(
   if (!data.frontCard || !data.liveness) {
     throw new Error('Dữ liệu eKYC chưa đầy đủ');
   }
+  if (!config.session.trim()) {
+    throw new Error('Thiếu Session ID để gửi lên server');
+  }
+
+  const base = config.apiBaseUrl.replace(/\/+$/, '');
+  const headers: Record<string, string> = {};
+  if (config.apiKey?.trim()) {
+    headers['api-key'] = config.apiKey.trim();
+  }
 
   const matchForm = buildMatchFormData(data, config);
-  const matchRes = await fetch(config.matchUrl, {
+  const matchRes = await fetch(`${base}/v2/verify`, {
     method: 'POST',
-    headers: { 'api-key': config.apiKey },
+    headers,
     body: matchForm,
   });
 
   if (!matchRes.ok) {
-    throw new Error(`Match API lỗi (${matchRes.status}): ${matchRes.statusText}`);
+    const errText = await matchRes.text().catch(() => '');
+    throw new Error(
+      `Verify API lỗi (${matchRes.status}): ${errText || matchRes.statusText}`
+    );
   }
 
-  const matchJson = (await matchRes.json()) as {
-    transaction_id?: string;
-    transactionId?: string;
-  };
+  const verifyJson = (await matchRes.json()) as EkycVerifyResponse;
   const transactionId =
-    matchJson.transaction_id || matchJson.transactionId || `TX-${Date.now()}`;
+    verifyJson.TransactionID || verifyJson.transaction_id || verifyJson.transactionId || '';
 
-  if (config.videoUploadUrl) {
-    const videoForm = buildVideoFormData(
-      data.liveness.videoBlob,
-      data.liveness.videoMimeType,
-      transactionId
-    );
-    const videoRes = await fetch(config.videoUploadUrl, {
-      method: 'POST',
-      headers: { 'api-key': config.apiKey },
-      body: videoForm,
-    });
-    if (!videoRes.ok) {
-      throw new Error(`Video upload lỗi (${videoRes.status}): ${videoRes.statusText}`);
+  let videoUploadStatus: EkycSubmitResult['videoUploadStatus'] = 'skipped';
+  let videoUploadMessage: string | undefined;
+
+  if (transactionId) {
+    try {
+      const videoForm = buildVideoFormData(
+        data.liveness.videoBlob,
+        data.liveness.videoMimeType,
+        transactionId
+      );
+      const videoRes = await fetch(`${base}/v2/upload_video`, {
+        method: 'POST',
+        headers,
+        body: videoForm,
+      });
+      if (!videoRes.ok) {
+        videoUploadStatus = 'failed';
+        videoUploadMessage = `HTTP ${videoRes.status} ${videoRes.statusText}`;
+      } else {
+        videoUploadStatus = 'uploaded';
+      }
+    } catch (err) {
+      videoUploadStatus = 'failed';
+      videoUploadMessage = err instanceof Error ? err.message : 'Lỗi upload video';
     }
+  } else {
+    videoUploadMessage = 'Server không trả về TransactionID để upload video';
   }
 
   const demoSummary = await submitEkycDemo(data);
   return {
     ...demoSummary,
     mode: 'live',
-    transactionId,
-    rawResponse: matchJson,
+    session: config.session,
+    transactionId: transactionId || 'N/A',
+    videoUploadStatus,
+    videoUploadMessage,
+    verifyResponse: verifyJson,
   };
 }

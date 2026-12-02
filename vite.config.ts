@@ -19,5 +19,13 @@ export default defineConfig({
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',
     },
+    proxy: {
+      '/api-ekyc': {
+        target: 'https://ekyc.mdcsoftware.com.vn/api',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/api-ekyc/, ''),
+      },
+    },
   },
 });

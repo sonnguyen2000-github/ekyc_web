@@ -11,7 +11,18 @@ import type {
   LivenessResult,
 } from './types/ekyc';
 
+function readSessionFromUrl(): string {
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.get('session') ||
+    params.get('sessionId') ||
+    params.get('sessionid') ||
+    ''
+  ).trim();
+}
+
 export function App() {
+  const [urlSession] = useState<string>(() => readSessionFromUrl());
   const [step, setStep] = useState<EkycStep>('FRONT_CARD');
   const [muted, setMuted] = useState(false);
   const [session, setSession] = useState<EkycSessionData>({
@@ -71,7 +82,7 @@ export function App() {
           </div>
 
           <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 sm:py-1">
-            Demo Mode
+            {urlSession ? `Session: ${urlSession.slice(0, 10)}...` : 'Demo / Test'}
           </span>
         </div>
       </header>
@@ -114,6 +125,7 @@ export function App() {
           {step === 'REVIEW' && (
             <ReviewStep
               session={session}
+              initialSessionId={urlSession}
               onJumpToStep={(target) => setStep(target)}
               onRestart={handleRestart}
             />
