@@ -26,6 +26,10 @@ import {
 } from '../types/ekyc';
 import { playAudioPrompt, stopAudioPrompt } from '../utils/audio';
 import { canvasToJpegBlob } from '../utils/perspectiveWarp';
+import {
+  LivenessActionIllustration,
+  LivenessPreStartGuide,
+} from './LivenessGuideIcons';
 
 interface LivenessStepProps {
   muted: boolean;
@@ -558,17 +562,26 @@ export function LivenessStep({
           )}
         </div>
 
-        {/* Bottom instruction & progress bar */}
+        {/* Bottom instruction & visual illustration + progress bar */}
         <div className="absolute bottom-3 left-3 right-3 flex flex-col gap-2">
           {currentAction && (
-            <div className="mx-auto rounded-full bg-sky-500 px-4 py-1 text-xs font-bold uppercase tracking-wide text-slate-950">
+            <div className="mx-auto rounded-full bg-sky-500 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-950 sm:text-xs">
               Thử thách {challengeIdx + 1}/{challenges.length}:{' '}
               {LIVENESS_ACTION_META[currentAction].label}
             </div>
           )}
 
-          <div className="rounded-xl bg-slate-950/85 px-4 py-2.5 text-center backdrop-blur">
-            <p className="text-sm font-medium text-white">{guideText}</p>
+          <div className="rounded-xl bg-slate-950/88 px-3.5 py-2.5 backdrop-blur">
+            <div className="flex items-center justify-center gap-3">
+              {(currentAction || phase === 'STRAIGHT_CAPTURE') && (
+                <LivenessActionIllustration
+                  action={currentAction ?? 'LOOK_STRAIGHT'}
+                />
+              )}
+              <p className="text-left text-xs font-medium text-white sm:text-sm">
+                {guideText}
+              </p>
+            </div>
             {(phase === 'STRAIGHT_CAPTURE' || phase === 'CHALLENGES') && (
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
@@ -582,15 +595,12 @@ export function LivenessStep({
 
         {/* Idle start overlay */}
         {phase === 'IDLE' && cameraReady && modelStatus === 'ready' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/60 p-6 text-center backdrop-blur-[2px]">
-            <p className="max-w-xs text-sm text-slate-100">
-              Giữ khuôn mặt ở nơi đủ ánh sáng, tháo khẩu trang/kính râm và đảm bảo chỉ có{' '}
-              <strong>1 người</strong> trong khung hình.
-            </p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/75 p-5 text-center backdrop-blur-[2px]">
+            <LivenessPreStartGuide />
             <button
               type="button"
               onClick={startSession}
-              className="flex items-center gap-2 rounded-xl bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
+              className="flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
             >
               <Play className="h-4 w-4 fill-current" />
               Bắt đầu Liveness
