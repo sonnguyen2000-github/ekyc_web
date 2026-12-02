@@ -23,6 +23,7 @@ import { playAudioPrompt } from '../utils/audio';
 import {
   canvasToJpegBlob,
   captureSharpestBurstFrame,
+  checkCardRoiGlare,
   computeCornerDisplacement,
   cropGuideFrame,
   warpCardPerspective,
@@ -247,12 +248,20 @@ export function CardCaptureStep({
       setStatusMessage('Đang chụp liên thanh & chọn ảnh sắc nét nhất...');
 
       try {
-        const { frameCanvas, sharpness } = await captureSharpestBurstFrame(
+        const { frameCanvas, sharpness, glare } = await captureSharpestBurstFrame(
           video,
           detection.corners,
           4,
           80
         );
+
+        if (glare.isGlary) {
+          setStatusTone('warn');
+          setStatusMessage('Thẻ bị lóa sáng — Nghiêng nhẹ thẻ để tránh chói đèn');
+          stableFramesRef.current = 0;
+          setStableCount(0);
+          return;
+        }
 
         if (sharpness < MIN_SHARPNESS) {
           triggerFocus();
@@ -374,8 +383,18 @@ export function CardCaptureStep({
         return;
       }
 
-      // Valid detection -> check 4-corner anti-shake stability!
+      // Valid detection -> check glare & 4-corner anti-shake stability!
       if (autoCapture) {
+        const glare = checkCardRoiGlare(video, detection.corners);
+        if (glare.isGlary) {
+          stableFramesRef.current = 0;
+          setStableCount(0);
+          setStatusTone('warn');
+          setStatusMessage('Thẻ đang bị lóa sáng — Nghiêng nhẹ thẻ tránh bóng đèn');
+          drawOverlay(detection, 'warn');
+          return;
+        }
+
         const prevCorners = lastCornersRef.current;
         const displacement = prevCorners
           ? computeCornerDisplacement(

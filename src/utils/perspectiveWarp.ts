@@ -334,14 +334,117 @@ export function computeCornerDisplacement(
   return total / 4 / diag;
 }
 
+export interface GlareMetrics {
+  /** Fraction of near-clipped white pixels across the whole card ROI (0..1) */
+  glareRatio: number;
+  /** Highest clipped-pixel fraction in any 5x4 grid cell of the card ROI (0..1) */
+  maxCellGlareRatio: number;
+  isGlary: boolean;
+}
+
 /**
- * Fast sharpness score (Laplacian variance) computed on the bounding-box ROI of the card
+ * Detects specular glare hotspots on a card crop / ROI.
+ * Combines whole-card clipped-highlight ratio and localized 5x4 grid hotspot check
+ * so normal white/light card backgrounds do not false-trigger.
+ */
+export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
+  const sampleW = 160;
+  const sampleH = 100;
+  const tmp = document.createElement('canvas');
+  tmp.width = sampleW;
+  tmp.height = sampleH;
+  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
+
+  ctx.drawImage(canvas, 0, 0, sampleW, sampleH);
+  const { data } = ctx.getImageData(0, 0, sampleW, sampleH);
+
+  const cols = 5;
+  const rows = 4;
+  const cellW = sampleW / cols;
+  const cellH = sampleH / rows;
+  const cellClipped = new Int32Array(cols * rows);
+  const cellTotals = new Int32Array(cols * rows);
+
+  let totalClipped = 0;
+  const totalPixels = sampleW * sampleH;
+
+  for (let y = 0; y < sampleH; y++) {
+    const rIdx = Math.min(rows - 1, (y / cellH) | 0);
+    for (let x = 0; x < sampleW; x++) {
+      const p = (y * sampleW + x) * 4;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+
+      const cIdx = Math.min(cols - 1, (x / cellW) | 0);
+      const cellId = rIdx * cols + cIdx;
+      cellTotals[cellId]++;
+
+      // Near-clipped specular highlight (all channels saturated & low chroma)
+      const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+      const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+      if (maxC >= 248 && minC >= 240 && maxC - minC <= 18) {
+        totalClipped++;
+        cellClipped[cellId]++;
+      }
+    }
+  }
+
+  let maxCellGlareRatio = 0;
+  for (let i = 0; i < cellTotals.length; i++) {
+    if (cellTotals[i] > 0) {
+      const ratio = cellClipped[i] / cellTotals[i];
+      if (ratio > maxCellGlareRatio) maxCellGlareRatio = ratio;
+    }
+  }
+
+  const glareRatio = totalClipped / totalPixels;
+  const isGlary = glareRatio >= 0.08 || maxCellGlareRatio >= 0.34;
+
+  return { glareRatio, maxCellGlareRatio, isGlary };
+}
+
+/**
+ * Checks glare directly inside the card bounding-box ROI of a live <video> or <canvas>.
+ */
+export function checkCardRoiGlare(
+  source: HTMLVideoElement | HTMLCanvasElement,
+  corners: [Point2D, Point2D, Point2D, Point2D]
+): GlareMetrics {
+  const srcW = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+  const srcH = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+  if (srcW === 0 || srcH === 0) {
+    return { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
+  }
+
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const minX = Math.max(0, Math.min(...xs));
+  const minY = Math.max(0, Math.min(...ys));
+  const maxX = Math.min(srcW, Math.max(...xs));
+  const maxY = Math.min(srcH, Math.max(...ys));
+  const roiW = Math.max(1, maxX - minX);
+  const roiH = Math.max(1, maxY - minY);
+
+  const tmp = document.createElement('canvas');
+  tmp.width = 160;
+  tmp.height = 100;
+  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
+
+  ctx.drawImage(source, minX, minY, roiW, roiH, 0, 0, 160, 100);
+  return detectGlare(tmp);
+}
+
+/**
+ * Fast sharpness & glare evaluation computed on the bounding-box ROI of the card
  * inside a raw frame canvas, without running a full perspective warp first.
  */
-function estimateSharpnessInCardRoi(
+function evaluateCardRoiQuality(
   frameCanvas: HTMLCanvasElement,
   corners: [Point2D, Point2D, Point2D, Point2D]
-): number {
+): { sharpness: number; glare: GlareMetrics } {
   const xs = corners.map((p) => p.x);
   const ys = corners.map((p) => p.y);
   const minX = Math.max(0, Math.min(...xs));
@@ -357,22 +460,32 @@ function estimateSharpnessInCardRoi(
   tmp.width = sampleW;
   tmp.height = sampleH;
   const ctx = tmp.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return 100;
+  if (!ctx) {
+    return {
+      sharpness: 100,
+      glare: { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false },
+    };
+  }
   ctx.drawImage(frameCanvas, minX, minY, roiW, roiH, 0, 0, sampleW, sampleH);
-  return estimateSharpness(tmp);
+  return {
+    sharpness: estimateSharpness(tmp),
+    glare: detectGlare(tmp),
+  };
 }
 
 /**
- * Captures a short burst of video frames and selects the sharpest frame within the card ROI.
+ * Captures a short burst of video frames and selects the sharpest, non-glary frame within the card ROI.
  */
 export async function captureSharpestBurstFrame(
   video: HTMLVideoElement,
   corners: [Point2D, Point2D, Point2D, Point2D],
   burstCount = 4,
   intervalMs = 80
-): Promise<{ frameCanvas: HTMLCanvasElement; sharpness: number }> {
+): Promise<{ frameCanvas: HTMLCanvasElement; sharpness: number; glare: GlareMetrics }> {
   let bestCanvas: HTMLCanvasElement | null = null;
   let bestSharpness = -1;
+  let bestGlare: GlareMetrics = { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
+  let bestScore = -Infinity;
 
   for (let i = 0; i < burstCount; i++) {
     if (i > 0) {
@@ -389,9 +502,14 @@ export async function captureSharpestBurstFrame(
     if (!ctx) continue;
     ctx.drawImage(video, 0, 0, vw, vh);
 
-    const score = estimateSharpnessInCardRoi(frame, corners);
-    if (score > bestSharpness) {
-      bestSharpness = score;
+    const { sharpness, glare } = evaluateCardRoiQuality(frame, corners);
+    // Heavily penalize glary frames so non-glary sharp frames always win
+    const combinedScore = sharpness - (glare.isGlary ? 1000 : glare.glareRatio * 200);
+
+    if (combinedScore > bestScore) {
+      bestScore = combinedScore;
+      bestSharpness = sharpness;
+      bestGlare = glare;
       bestCanvas = frame;
     }
   }
@@ -400,5 +518,5 @@ export async function captureSharpestBurstFrame(
     throw new Error('Không thể lấy frame từ camera');
   }
 
-  return { frameCanvas: bestCanvas, sharpness: bestSharpness };
+  return { frameCanvas: bestCanvas, sharpness: bestSharpness, glare: bestGlare };
 }
