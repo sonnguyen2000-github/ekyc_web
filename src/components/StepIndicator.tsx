@@ -13,6 +13,7 @@ const STEPS: { id: EkycStep; label: string; shortLabel: string; icon: typeof Cre
 ];
 
 export function StepIndicator({ currentStep }: StepIndicatorProps) {
+  if (currentStep === 'SESSION_SETUP') return null;
   const currentIdx = STEPS.findIndex((s) => s.id === currentStep);
 
   return (

@@ -127,7 +127,16 @@ export interface EkycSessionData {
   liveness: LivenessResult | null;
 }
 
-export type EkycStep = 'FRONT_CARD' | 'BACK_CARD' | 'LIVENESS' | 'REVIEW';
+export type EkycStep = 'SESSION_SETUP' | 'FRONT_CARD' | 'BACK_CARD' | 'LIVENESS' | 'REVIEW';
+
+export interface EkycLogEntry {
+  id: number;
+  time: string;
+  level: 'info' | 'success' | 'warn' | 'error';
+  step: string;
+  message: string;
+  detail?: string;
+}
 
 export const CARD_TYPE_LABELS: Record<NationalIdType, string> = {
   CCCDCHIP: 'CCCD gắn chip',

@@ -30,6 +30,13 @@ import {
 interface ReviewStepProps {
   session: EkycSessionData;
   initialSessionId?: string;
+  customData?: string;
+  onLog?: (
+    level: 'info' | 'success' | 'warn' | 'error',
+    step: string,
+    message: string,
+    detail?: string
+  ) => void;
   onJumpToStep: (step: EkycStep) => void;
   onRestart: () => void;
 }
@@ -77,6 +84,8 @@ function renderScoreBadge(score?: number) {
 export function ReviewStep({
   session,
   initialSessionId = '',
+  customData = '',
+  onLog,
   onJumpToStep,
   onRestart,
 }: ReviewStepProps) {
@@ -108,17 +117,30 @@ export function ReviewStep({
   const handleSubmitServer = async () => {
     setSubmitting(true);
     setSubmitError(null);
+    onLog?.(
+      'info',
+      'API_VERIFY',
+      `Đang gửi ảnh + session (${sessionId.trim()}) lên ${DEFAULT_API_BASE_URL}/v2/verify...`
+    );
     try {
       const res = await submitEkycToServer(session, {
         apiBaseUrl: DEFAULT_API_BASE_URL,
         session: sessionId.trim(),
         origin: 'web',
+        customData: customData || undefined,
       });
       setSubmitResult(res);
-    } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : 'Lỗi khi gửi dữ liệu lên server'
+      onLog?.(
+        'success',
+        'API_VERIFY',
+        `BE phản hồi thành công (Tx: ${res.transactionId}, Score: ${res.verifyResponse?.Score ?? 'N/A'})`,
+        `Video upload: ${res.videoUploadStatus}${res.videoUploadMessage ? ` (${res.videoUploadMessage})` : ''}`
       );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Lỗi khi gửi dữ liệu lên server';
+      setSubmitError(msg);
+      onLog?.('error', 'API_VERIFY', `Gửi server thất bại: ${msg}`);
     } finally {
       setSubmitting(false);
     }

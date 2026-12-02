@@ -1,40 +1,138 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { CardCaptureStep } from './components/CardCaptureStep';
 import { LivenessStep } from './components/LivenessStep';
+import { LogPanel } from './components/LogPanel';
 import { ReviewStep } from './components/ReviewStep';
+import { SessionSetupStep } from './components/SessionSetupStep';
 import { StepIndicator } from './components/StepIndicator';
 import type {
   CapturedCard,
+  EkycLogEntry,
   EkycSessionData,
   EkycStep,
   LivenessResult,
 } from './types/ekyc';
 
-function readSessionFromUrl(): string {
+function readParamsFromUrl(): { sessionId: string; customData: string } {
   const params = new URLSearchParams(window.location.search);
-  return (
+  const sessionId = (
     params.get('session') ||
     params.get('sessionId') ||
     params.get('sessionid') ||
     ''
   ).trim();
+  const customData = (params.get('custom_data') || '').trim();
+  return { sessionId, customData };
+}
+
+function updateUrlSessionQuery(sessionId: string, customData?: string): void {
+  const url = new URL(window.location.href);
+  if (sessionId) {
+    url.searchParams.set('session', sessionId);
+  } else {
+    url.searchParams.delete('session');
+  }
+  if (customData) {
+    url.searchParams.set('custom_data', customData);
+  } else {
+    url.searchParams.delete('custom_data');
+  }
+  window.history.replaceState({}, '', url.toString());
 }
 
 export function App() {
-  const [urlSession] = useState<string>(() => readSessionFromUrl());
-  const [step, setStep] = useState<EkycStep>('FRONT_CARD');
+  const initialParams = useRef(readParamsFromUrl());
+  const [sessionId, setSessionId] = useState<string>(initialParams.current.sessionId);
+  const [customData, setCustomData] = useState<string>(initialParams.current.customData);
+  const [step, setStep] = useState<EkycStep>(
+    initialParams.current.sessionId ? 'FRONT_CARD' : 'SESSION_SETUP'
+  );
   const [muted, setMuted] = useState(false);
+  const [logs, setLogs] = useState<EkycLogEntry[]>([]);
+  const logSeqRef = useRef(1);
   const [session, setSession] = useState<EkycSessionData>({
     frontCard: null,
     backCard: null,
     liveness: null,
   });
 
+  const appendLog = useCallback(
+    (
+      level: EkycLogEntry['level'],
+      stepName: string,
+      message: string,
+      detail?: string
+    ) => {
+      const now = new Date();
+      const time = now.toTimeString().slice(0, 8);
+      const entry: EkycLogEntry = {
+        id: logSeqRef.current++,
+        time,
+        level,
+        step: stepName,
+        message,
+        detail,
+      };
+      const consoleFn =
+        level === 'error'
+          ? console.error
+          : level === 'warn'
+            ? console.warn
+            : console.info;
+      consoleFn(`[eKYC][${stepName}] ${message}`, detail || '');
+      setLogs((prev) => [...prev, entry]);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (initialParams.current.sessionId) {
+      appendLog(
+        'info',
+        'INIT',
+        `Nhận session từ URL query: ${initialParams.current.sessionId}`,
+        'Chạy thẳng luồng Production (không dùng API Key)'
+      );
+    } else {
+      appendLog(
+        'info',
+        'INIT',
+        'Chưa có ?session trên URL — Mở màn hình Tạo Session (Demo/Tester)'
+      );
+    }
+  }, [appendLog]);
+
+  const handleStartWithSession = (newSessionId: string, newCustomData: string) => {
+    updateUrlSessionQuery(newSessionId, newCustomData);
+    setSessionId(newSessionId);
+    setCustomData(newCustomData);
+    appendLog(
+      'info',
+      'URL_QUERY',
+      `Đã gắn ?session=${newSessionId} lên URL query`,
+      'Chuyển sang bước 1: Chụp CCCD mặt trước'
+    );
+    setStep('FRONT_CARD');
+  };
+
+  const handleStartOfflineDemo = () => {
+    updateUrlSessionQuery('');
+    setSessionId('');
+    setCustomData('');
+    setStep('FRONT_CARD');
+  };
+
   const handleFrontConfirm = (card: CapturedCard) => {
     setSession((prev) => ({ ...prev, frontCard: card }));
-    // Passport only has 1 side; skip directly to Liveness
+    appendLog(
+      'success',
+      'CCCD_FRONT',
+      `Chụp xong mặt trước (${card.cardType})`,
+      `${card.width}×${card.height}, ${(card.blob.size / 1024).toFixed(1)} KB, method=${card.captureMethod}`
+    );
     if (card.cardType === 'PASSPORT') {
+      appendLog('info', 'FLOW', 'Nhận diện Hộ chiếu — bỏ qua mặt sau, sang Liveness');
       setStep('LIVENESS');
     } else {
       setStep('BACK_CARD');
@@ -43,11 +141,23 @@ export function App() {
 
   const handleBackConfirm = (card: CapturedCard) => {
     setSession((prev) => ({ ...prev, backCard: card }));
+    appendLog(
+      'success',
+      'CCCD_BACK',
+      `Chụp xong mặt sau (${card.cardType})`,
+      `${card.width}×${card.height}, ${(card.blob.size / 1024).toFixed(1)} KB, method=${card.captureMethod}`
+    );
     setStep('LIVENESS');
   };
 
   const handleLivenessComplete = (result: LivenessResult) => {
     setSession((prev) => ({ ...prev, liveness: result }));
+    appendLog(
+      'success',
+      'LIVENESS',
+      `Hoàn thành Liveness (${result.completedActions.join(' -> ')})`,
+      `Video ${(result.durationMs / 1000).toFixed(1)}s (${(result.videoBlob.size / 1024).toFixed(1)} KB, ${result.videoMimeType})`
+    );
     setStep('REVIEW');
   };
 
@@ -60,7 +170,14 @@ export function App() {
       session.liveness.challengeSnapshots.forEach((s) => URL.revokeObjectURL(s.dataUrl));
     }
     setSession({ frontCard: null, backCard: null, liveness: null });
-    setStep('FRONT_CARD');
+    appendLog('info', 'FLOW', 'Khởi tạo lại quy trình eKYC');
+    if (initialParams.current.sessionId) {
+      setStep('FRONT_CARD');
+    } else {
+      updateUrlSessionQuery('');
+      setSessionId('');
+      setStep('SESSION_SETUP');
+    }
   };
 
   return (
@@ -82,7 +199,7 @@ export function App() {
           </div>
 
           <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 sm:py-1">
-            {urlSession ? `Session: ${urlSession.slice(0, 10)}...` : 'Demo / Test'}
+            {sessionId ? `Session: ${sessionId}` : 'Chưa có Session'}
           </span>
         </div>
       </header>
@@ -91,11 +208,24 @@ export function App() {
         <StepIndicator currentStep={step} />
 
         <section className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-3 shadow-xl sm:p-6">
+          {step === 'SESSION_SETUP' && (
+            <SessionSetupStep
+              onStartWithSession={handleStartWithSession}
+              onStartOfflineDemo={handleStartOfflineDemo}
+              onLog={appendLog}
+            />
+          )}
+
           {step === 'FRONT_CARD' && (
             <CardCaptureStep
               expectedPose="FRONT"
               muted={muted}
               onConfirm={handleFrontConfirm}
+              onBack={
+                !initialParams.current.sessionId
+                  ? () => setStep('SESSION_SETUP')
+                  : undefined
+              }
             />
           )}
 
@@ -125,12 +255,16 @@ export function App() {
           {step === 'REVIEW' && (
             <ReviewStep
               session={session}
-              initialSessionId={urlSession}
+              initialSessionId={sessionId}
+              customData={customData}
+              onLog={appendLog}
               onJumpToStep={(target) => setStep(target)}
               onRestart={handleRestart}
             />
           )}
         </section>
+
+        <LogPanel logs={logs} onClear={() => setLogs([])} />
       </main>
     </div>
   );
