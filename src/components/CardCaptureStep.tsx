@@ -681,7 +681,7 @@ export function CardCaptureStep({
       )}
 
       {/* Visual capture guide */}
-      <CardCaptureGuide expectedPose={expectedPose} />
+      <CardCaptureGuide />
 
       {/* Action bar */}
       <div className="flex items-center justify-between gap-3">
