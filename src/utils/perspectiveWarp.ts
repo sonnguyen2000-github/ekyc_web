@@ -359,6 +359,19 @@ export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
   ctx.drawImage(canvas, 0, 0, sampleW, sampleH);
   const { data } = ctx.getImageData(0, 0, sampleW, sampleH);
 
+  // Precompute luma & chroma per pixel so we can check washed-out flat glare patches
+  const luma = new Float32Array(sampleW * sampleH);
+  const chroma = new Float32Array(sampleW * sampleH);
+  for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    luma[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+    chroma[i] = maxC - minC;
+  }
+
   const cols = 5;
   const rows = 4;
   const cellW = sampleW / cols;
@@ -372,19 +385,26 @@ export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
   for (let y = 0; y < sampleH; y++) {
     const rIdx = Math.min(rows - 1, (y / cellH) | 0);
     for (let x = 0; x < sampleW; x++) {
-      const p = (y * sampleW + x) * 4;
-      const r = data[p];
-      const g = data[p + 1];
-      const b = data[p + 2];
-
+      const idx = y * sampleW + x;
       const cIdx = Math.min(cols - 1, (x / cellW) | 0);
       const cellId = rIdx * cols + cIdx;
       cellTotals[cellId]++;
 
-      // Near-clipped specular highlight (all channels saturated & low chroma)
-      const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
-      const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
-      if (maxC >= 248 && minC >= 240 && maxC - minC <= 18) {
+      const L = luma[idx];
+      const C = chroma[idx];
+
+      // Hard clipped highlight OR bright low-saturation washed-out patch (low local gradient)
+      const isHardGlare = L >= 232 && C <= 26;
+      let isWashedGlare = false;
+      if (!isHardGlare && L >= 198 && C <= 28 && x + 1 < sampleW && y + 1 < sampleH) {
+        const dx = Math.abs(L - luma[idx + 1]);
+        const dy = Math.abs(L - luma[idx + sampleW]);
+        if (dx <= 7 && dy <= 7) {
+          isWashedGlare = true;
+        }
+      }
+
+      if (isHardGlare || isWashedGlare) {
         totalClipped++;
         cellClipped[cellId]++;
       }
@@ -400,7 +420,7 @@ export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
   }
 
   const glareRatio = totalClipped / totalPixels;
-  const isGlary = glareRatio >= 0.08 || maxCellGlareRatio >= 0.34;
+  const isGlary = glareRatio >= 0.055 || maxCellGlareRatio >= 0.22;
 
   return { glareRatio, maxCellGlareRatio, isGlary };
 }
