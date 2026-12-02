@@ -10,7 +10,7 @@ import {
   SwitchCamera,
   AlertTriangle,
 } from 'lucide-react';
-import { CardCaptureGuide } from './CardCaptureGuide';
+import { CardCaptureGuide, CardSideIcon } from './CardCaptureGuide';
 import { useCamera } from '../hooks/useCamera';
 import { cardDetector } from '../services/cardDetector';
 import {
@@ -522,13 +522,16 @@ export function CardCaptureStep({
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-white sm:text-lg">
-            Chụp {expectedPose === 'FRONT' ? 'mặt trước' : 'mặt sau'} thẻ CCCD
-          </h2>
-          <p className="hidden text-xs text-slate-400 sm:block">
-            Model TFLite tự động nhận diện 4 góc &amp; nắn phẳng theo chuẩn 1600×1000
-          </p>
+        <div className="flex items-center gap-2.5">
+          <CardSideIcon pose={expectedPose} className="h-8 w-12 shrink-0 sm:h-9 sm:w-14" />
+          <div>
+            <h2 className="text-base font-semibold text-white sm:text-lg">
+              Chụp {expectedPose === 'FRONT' ? 'mặt trước' : 'mặt sau'} thẻ CCCD
+            </h2>
+            <p className="hidden text-xs text-slate-400 sm:block">
+              Model TFLite tự động nhận diện 4 góc &amp; nắn phẳng theo chuẩn 1600×1000
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -681,7 +684,7 @@ export function CardCaptureStep({
       )}
 
       {/* Visual capture guide */}
-      <CardCaptureGuide />
+      <CardCaptureGuide expectedPose={expectedPose} />
 
       {/* Action bar */}
       <div className="flex items-center justify-between gap-3">
