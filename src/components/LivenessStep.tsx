@@ -53,10 +53,11 @@ type LivenessPhase =
   | 'FAILED';
 
 const CHALLENGE_TIMEOUT_SEC = 10;
-const STRAIGHT_HOLD_MS = 700;
-const ACTION_HOLD_MS = 350;
+const STRAIGHT_HOLD_MS = 450;
+const ACTION_HOLD_MS = 200;
 const NO_FACE_GRACE_MS = 1400;
 const MULTI_FACE_GRACE_MS = 450;
+const MIN_LIVENESS_DETECT_INTERVAL_MS = 75; // ~13 FPS cap to prevent iOS thermal throttling & Android lag
 
 async function captureVideoSnapshot(
   video: HTMLVideoElement,
@@ -121,8 +122,8 @@ export function LivenessStep({
     retry,
   } = useCamera({
     preferredFacingMode: 'user',
-    idealWidth: 720,
-    idealHeight: 720,
+    idealWidth: 640,
+    idealHeight: 480,
     enabled: true,
   });
 
@@ -221,33 +222,39 @@ export function LivenessStep({
     return () => window.clearInterval(interval);
   }, [phase, challengeIdx, t.liveness.timeoutFailed, triggerFail]);
 
-  // Main real-time FaceLandmarker RAF loop
+  // Main real-time FaceLandmarker RAF loop (throttled & adaptive for smooth mobile cam)
   useEffect(() => {
     if (!cameraReady || modelStatus !== 'ready') return;
 
     let rafId = 0;
     let lastMetricUiUpdate = 0;
+    let nextDetectAt = 0;
 
     const tick = (now: number) => {
       rafId = window.requestAnimationFrame(tick);
-
-      const video = videoRef.current;
-      if (!video || video.readyState < 2) return;
-
-      const metrics = livenessDetector.detect(video, now);
-      if (!metrics) return;
-
-      if (now - lastMetricUiUpdate > 120) {
-        setLiveMetrics(metrics);
-        lastMetricUiUpdate = now;
-      }
 
       const currentPhase = phaseRef.current;
       if (currentPhase !== 'STRAIGHT_CAPTURE' && currentPhase !== 'CHALLENGES') {
         return;
       }
 
-      if (advancingRef.current) return;
+      if (advancingRef.current || now < nextDetectAt) return;
+
+      const video = videoRef.current;
+      if (!video || video.readyState < 2) return;
+
+      const t0 = performance.now();
+      const metrics = livenessDetector.detect(video, t0);
+      const inferMs = performance.now() - t0;
+      nextDetectAt =
+        now + Math.max(MIN_LIVENESS_DETECT_INTERVAL_MS, Math.min(180, inferMs * 1.4));
+
+      if (!metrics) return;
+
+      if (now - lastMetricUiUpdate > 160) {
+        setLiveMetrics(metrics);
+        lastMetricUiUpdate = now;
+      }
 
       // Strict face count monitoring
       if (metrics.faceCount === 0) {
@@ -356,7 +363,7 @@ export function LivenessStep({
                 );
               }
               advancingRef.current = false;
-            }, 350);
+            }, 150);
           });
         }
         return;
@@ -406,7 +413,7 @@ export function LivenessStep({
                   );
                 }
                 advancingRef.current = false;
-              }, 450);
+              }, 200);
             } else {
               // All challenges passed -> stop video and finish!
               phaseRef.current = 'FINALIZING';

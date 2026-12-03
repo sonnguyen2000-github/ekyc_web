@@ -383,16 +383,30 @@ export interface GlareMetrics {
  * Combines whole-card clipped-highlight ratio and localized 5x4 grid hotspot check
  * so normal white/light card backgrounds do not false-trigger.
  */
-export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
-  const sampleW = 160;
-  const sampleH = 100;
-  const tmp = document.createElement('canvas');
-  tmp.width = sampleW;
-  tmp.height = sampleH;
-  const ctx = tmp.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
+let glareScratchCanvas: HTMLCanvasElement | null = null;
+let glareScratchCtx: CanvasRenderingContext2D | null = null;
 
-  ctx.drawImage(canvas, 0, 0, sampleW, sampleH);
+function getGlareScratchContext(width: number, height: number): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D | null;
+} {
+  if (!glareScratchCanvas) {
+    glareScratchCanvas = document.createElement('canvas');
+    glareScratchCanvas.width = width;
+    glareScratchCanvas.height = height;
+    glareScratchCtx = glareScratchCanvas.getContext('2d', { willReadFrequently: true });
+  } else if (glareScratchCanvas.width !== width || glareScratchCanvas.height !== height) {
+    glareScratchCanvas.width = width;
+    glareScratchCanvas.height = height;
+  }
+  return { canvas: glareScratchCanvas, ctx: glareScratchCtx };
+}
+
+function analyzeGlareFromContext(
+  ctx: CanvasRenderingContext2D,
+  sampleW: number,
+  sampleH: number
+): GlareMetrics {
   const { data } = ctx.getImageData(0, 0, sampleW, sampleH);
 
   // Precompute luma & chroma per pixel so we can check washed-out flat glare patches
@@ -462,6 +476,21 @@ export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
 }
 
 /**
+ * Detects specular glare hotspots on a card crop / ROI.
+ * Combines whole-card clipped-highlight ratio and localized 5x4 grid hotspot check
+ * so normal white/light card backgrounds do not false-trigger.
+ */
+export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
+  const sampleW = 160;
+  const sampleH = 100;
+  const { ctx } = getGlareScratchContext(sampleW, sampleH);
+  if (!ctx) return { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
+
+  ctx.drawImage(canvas, 0, 0, sampleW, sampleH);
+  return analyzeGlareFromContext(ctx, sampleW, sampleH);
+}
+
+/**
  * Checks glare directly inside the card bounding-box ROI of a live <video> or <canvas>.
  */
 export function checkCardRoiGlare(
@@ -483,14 +512,13 @@ export function checkCardRoiGlare(
   const roiW = Math.max(1, maxX - minX);
   const roiH = Math.max(1, maxY - minY);
 
-  const tmp = document.createElement('canvas');
-  tmp.width = 160;
-  tmp.height = 100;
-  const ctx = tmp.getContext('2d', { willReadFrequently: true });
+  const sampleW = 160;
+  const sampleH = 100;
+  const { ctx } = getGlareScratchContext(sampleW, sampleH);
   if (!ctx) return { glareRatio: 0, maxCellGlareRatio: 0, isGlary: false };
 
-  ctx.drawImage(source, minX, minY, roiW, roiH, 0, 0, 160, 100);
-  return detectGlare(tmp);
+  ctx.drawImage(source, minX, minY, roiW, roiH, 0, 0, sampleW, sampleH);
+  return analyzeGlareFromContext(ctx, sampleW, sampleH);
 }
 
 /**

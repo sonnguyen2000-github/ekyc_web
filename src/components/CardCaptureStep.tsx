@@ -39,7 +39,7 @@ interface CardCaptureStepProps {
   onBack?: () => void;
 }
 
-const STABLE_FRAMES_REQUIRED = 4;
+const STABLE_FRAMES_REQUIRED = 3;
 const MAX_CORNER_DISPLACEMENT = 0.015; // 1.5% of frame diagonal
 const MIN_SHARPNESS = 22;
 
@@ -95,8 +95,8 @@ export function CardCaptureStep({
     retry,
   } = useCamera({
       preferredFacingMode: 'environment',
-      idealWidth: 1920,
-      idealHeight: 1080,
+      idealWidth: 1280,
+      idealHeight: 720,
       enabled: !previewCard,
     });
 
@@ -153,7 +153,7 @@ export function CardCaptureStep({
       if (!canvas || !video) return;
 
       const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.round(rect.width * dpr);
       const targetH = Math.round(rect.height * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -366,15 +366,32 @@ export function CardCaptureStep({
     }
   }, [expectedPose, frontCardType, isMirrored, muted, videoRef]);
 
-  // Real-time TFLite detection loop
+  // Real-time TFLite detection loop (adaptive cadence so slow CPUs don't freeze camera)
   useEffect(() => {
     if (!cameraReady || modelStatus !== 'ready' || previewCard) return;
 
-    const timer = window.setInterval(() => {
-      const video = videoRef.current;
-      if (!video || capturingRef.current || video.readyState < 2) return;
+    let cancelled = false;
+    let timerId = 0;
 
+    const scheduleNext = (delayMs: number) => {
+      if (!cancelled) {
+        timerId = window.setTimeout(runStep, delayMs);
+      }
+    };
+
+    const runStep = () => {
+      if (cancelled) return;
+      const video = videoRef.current;
+      if (!video || capturingRef.current || video.readyState < 2) {
+        scheduleNext(180);
+        return;
+      }
+
+      const t0 = performance.now();
       const detection = cardDetector.detect(video);
+      const inferMs = performance.now() - t0;
+      const nextDelay = Math.max(150, Math.min(380, Math.round(inferMs * 0.9)));
+
       if (!detection) {
         stableFramesRef.current = 0;
         lastCornersRef.current = null;
@@ -385,6 +402,7 @@ export function CardCaptureStep({
           expectedPose === 'FRONT' ? t.cardCapture.promptFront : t.cardCapture.promptBack
         );
         drawOverlay(null, 'neutral');
+        scheduleNext(nextDelay);
         return;
       }
 
@@ -404,6 +422,7 @@ export function CardCaptureStep({
             : t.cardCapture.wrongSideBack
         );
         drawOverlay(detection, 'error');
+        scheduleNext(nextDelay);
         return;
       }
 
@@ -417,6 +436,7 @@ export function CardCaptureStep({
         setStatusTone('error');
         setStatusMessage(t.cardCapture.mismatchBackType);
         drawOverlay(detection, 'error');
+        scheduleNext(nextDelay);
         return;
       }
 
@@ -429,6 +449,7 @@ export function CardCaptureStep({
           setStatusTone('warn');
           setStatusMessage(t.cardCapture.glareDetected);
           drawOverlay(detection, 'warn');
+          scheduleNext(nextDelay);
           return;
         }
 
@@ -450,6 +471,7 @@ export function CardCaptureStep({
           setStatusTone('warn');
           setStatusMessage(t.cardCapture.shakingDetected);
           drawOverlay(detection, 'warn');
+          scheduleNext(nextDelay);
           return;
         }
 
@@ -464,6 +486,7 @@ export function CardCaptureStep({
 
         if (nextCount >= STABLE_FRAMES_REQUIRED) {
           void captureFromDetection(detection);
+          return;
         }
       } else {
         drawOverlay(detection, 'good');
@@ -472,10 +495,15 @@ export function CardCaptureStep({
           t.cardCapture.manualReady.replace('{card}', t.cardTypes[detection.cardType])
         );
       }
-    }, 160);
+
+      scheduleNext(nextDelay);
+    };
+
+    scheduleNext(80);
 
     return () => {
-      window.clearInterval(timer);
+      cancelled = true;
+      window.clearTimeout(timerId);
     };
   }, [
     autoCapture,

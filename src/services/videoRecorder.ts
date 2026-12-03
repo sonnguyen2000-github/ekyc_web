@@ -33,7 +33,7 @@ export class LivenessVideoRecorder {
     this.mimeType = LivenessVideoRecorder.getSupportedMimeType();
 
     const options: MediaRecorderOptions = {
-      videoBitsPerSecond: 1_500_000,
+      videoBitsPerSecond: 900_000,
     };
     if (this.mimeType) {
       options.mimeType = this.mimeType;
