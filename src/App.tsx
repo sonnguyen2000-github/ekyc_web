@@ -10,6 +10,7 @@ import {
   detectEmbedContext,
   executeEmbedExit,
 } from './utils/embedContext';
+import { normalizeProxyUrl } from './services/ekycApi';
 import type {
   CapturedCard,
   EkycLogEntry,
@@ -21,6 +22,7 @@ import type {
 function readParamsFromUrl(): {
   sessionId: string;
   apiKey: string;
+  proxyUrl: string;
   customData: string;
   isDebugMode: boolean;
 } {
@@ -36,32 +38,29 @@ function readParamsFromUrl(): {
     params.get('apiKey') ||
     ''
   ).trim();
+  const proxyUrl = normalizeProxyUrl(
+    params.get('proxy_url') || params.get('proxyUrl') || ''
+  );
   const customData = (params.get('custom_data') || '').trim();
   const isDebugMode = import.meta.env.DEV && params.get('flag') === 'debug';
-  return { sessionId, apiKey, customData, isDebugMode };
+  return { sessionId, apiKey, proxyUrl, customData, isDebugMode };
 }
 
-function updateUrlSessionQuery(
-  sessionId: string,
-  apiKey?: string,
-  customData?: string
-): void {
+function updateUrlQuery(paramsObj: {
+  sessionId?: string;
+  apiKey?: string;
+  proxyUrl?: string;
+  customData?: string;
+}): void {
   const url = new URL(window.location.href);
-  if (sessionId) {
-    url.searchParams.set('session', sessionId);
-  } else {
-    url.searchParams.delete('session');
-  }
-  if (apiKey) {
-    url.searchParams.set('api_key', apiKey);
-  } else {
-    url.searchParams.delete('api_key');
-  }
-  if (customData) {
-    url.searchParams.set('custom_data', customData);
-  } else {
-    url.searchParams.delete('custom_data');
-  }
+  const sync = (key: string, val?: string) => {
+    if (val) url.searchParams.set(key, val);
+    else url.searchParams.delete(key);
+  };
+  sync('session', paramsObj.sessionId);
+  sync('api_key', paramsObj.apiKey);
+  sync('proxy_url', paramsObj.proxyUrl);
+  sync('custom_data', paramsObj.customData);
   window.history.replaceState({}, '', url.toString());
 }
 
@@ -70,11 +69,14 @@ export function App() {
   const embedCtx = useRef(detectEmbedContext());
   const isDebugMode = initialParams.current.isDebugMode;
   const hasAuthParams = Boolean(
-    initialParams.current.sessionId || initialParams.current.apiKey
+    initialParams.current.sessionId ||
+      initialParams.current.apiKey ||
+      initialParams.current.proxyUrl
   );
 
   const [sessionId, setSessionId] = useState<string>(initialParams.current.sessionId);
   const [apiKey, setApiKey] = useState<string>(initialParams.current.apiKey);
+  const [proxyUrl, setProxyUrl] = useState<string>(initialParams.current.proxyUrl);
   const [customData, setCustomData] = useState<string>(initialParams.current.customData);
   const [step, setStep] = useState<EkycStep>(() => {
     if (hasAuthParams) return 'FRONT_CARD';
@@ -141,30 +143,17 @@ export function App() {
     }
   }, [appendLog, isDebugMode]);
 
-  const handleStartWithSession = (
-    newSessionId: string,
-    newApiKey: string,
-    newCustomData: string
-  ) => {
-    const cleanSession = String(newSessionId);
-    updateUrlSessionQuery(cleanSession, newApiKey, newCustomData);
-    setSessionId(cleanSession);
-    setApiKey(newApiKey);
-    setCustomData(newCustomData);
-    appendLog(
-      'info',
-      'URL_QUERY',
-      `Đã gắn ?session=${cleanSession}${newApiKey ? '&api_key=...' : ''} lên URL query`,
-      'Chuyển sang bước 1: Chụp CCCD mặt trước'
-    );
-    setStep('FRONT_CARD');
-  };
-
-  const handleStartWithoutSession = (newApiKey: string, newCustomData: string) => {
-    updateUrlSessionQuery('', newApiKey, newCustomData);
-    setSessionId('');
-    setApiKey(newApiKey);
-    setCustomData(newCustomData);
+  const handleStartDebugFlow = (params: {
+    sessionId: string;
+    apiKey: string;
+    proxyUrl: string;
+    customData: string;
+  }) => {
+    updateUrlQuery(params);
+    setSessionId(params.sessionId);
+    setApiKey(params.apiKey);
+    setProxyUrl(params.proxyUrl);
+    setCustomData(params.customData);
     setStep('FRONT_CARD');
   };
 
@@ -219,8 +208,9 @@ export function App() {
     if (hasAuthParams || !isDebugMode) {
       setStep('FRONT_CARD');
     } else {
-      updateUrlSessionQuery('');
+      updateUrlQuery({});
       setSessionId('');
+      setProxyUrl('');
       setStep('SESSION_SETUP');
     }
   };
@@ -300,8 +290,7 @@ export function App() {
               {step === 'SESSION_SETUP' && isDebugMode && (
                 <div className="min-h-0 flex-1 overflow-y-auto">
                   <SessionSetupStep
-                    onStartWithSession={handleStartWithSession}
-                    onStartWithoutSession={handleStartWithoutSession}
+                    onStartDebugFlow={handleStartDebugFlow}
                     onLog={appendLog}
                   />
                 </div>
@@ -353,6 +342,7 @@ export function App() {
                   session={session}
                   initialSessionId={sessionId}
                   initialApiKey={apiKey}
+                  initialProxyUrl={proxyUrl}
                   customData={customData}
                   isDebugMode={isDebugMode}
                   embedContext={embedCtx.current}

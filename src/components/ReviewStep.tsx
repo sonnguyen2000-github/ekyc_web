@@ -5,11 +5,11 @@ import {
   CheckCircle2,
   Download,
   FileCode2,
+  Globe,
   KeyRound,
   Loader2,
   RotateCcw,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -18,10 +18,8 @@ import {
   type EmbedContext,
 } from '../utils/embedContext';
 import {
-  createTestSessionViaWs,
   DEFAULT_API_BASE_URL,
-  DEMO_TEST_API_KEY,
-  PROD_WS_URL,
+  normalizeProxyUrl,
   submitEkycDemo,
   submitEkycToServer,
   type EkycSubmitResult,
@@ -37,6 +35,7 @@ interface ReviewStepProps {
   session: EkycSessionData;
   initialSessionId?: string;
   initialApiKey?: string;
+  initialProxyUrl?: string;
   customData?: string;
   isDebugMode?: boolean;
   embedContext?: EmbedContext;
@@ -94,6 +93,7 @@ export function ReviewStep({
   session,
   initialSessionId = '',
   initialApiKey = '',
+  initialProxyUrl = '',
   customData = '',
   isDebugMode = false,
   embedContext = {
@@ -107,11 +107,9 @@ export function ReviewStep({
   onRestart,
 }: ReviewStepProps) {
   const [sessionId, setSessionId] = useState(() => String(initialSessionId ?? ''));
-  const [apiKey, setApiKey] = useState(() =>
-    initialApiKey || (isDebugMode ? DEMO_TEST_API_KEY : '')
-  );
+  const [apiKey, setApiKey] = useState(initialApiKey);
+  const [proxyUrl, setProxyUrl] = useState(initialProxyUrl);
   const [customDataValue, setCustomDataValue] = useState(customData);
-  const [creatingSession, setCreatingSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitResult, setSubmitResult] = useState<EkycSubmitResult | null>(null);
@@ -121,39 +119,26 @@ export function ReviewStep({
   const { frontCard, backCard, liveness } = session;
   const hasUrlSession = Boolean(initialSessionId);
 
-  const handleCreateTestSession = async () => {
-    setCreatingSession(true);
-    setSubmitError(null);
-    try {
-      const created = await createTestSessionViaWs(PROD_WS_URL, apiKey.trim());
-      setSessionId(created);
-    } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : 'Không tạo được session qua WebSocket'
-      );
-    } finally {
-      setCreatingSession(false);
-    }
-  };
-
   const handleSubmitServer = async () => {
     setSubmitting(true);
     setSubmitError(null);
     const cleanSession = String(sessionId ?? '').trim();
     const cleanApiKey = apiKey.trim();
+    const cleanProxy = normalizeProxyUrl(proxyUrl);
+    const targetBaseUrl = cleanProxy || DEFAULT_API_BASE_URL;
     const cleanCustomData = customDataValue.trim();
 
     onLog?.(
       'info',
       'API_VERIFY',
-      `Đang gửi ảnh${cleanSession ? ` + session (${cleanSession})` : ' (không dùng session)'} lên ${DEFAULT_API_BASE_URL}/v2/verify...`,
+      `Đang gửi lên ${targetBaseUrl}/v2/verify${cleanSession ? ` (session=${cleanSession})` : ''}...`,
       cleanCustomData ? `custom_data=${cleanCustomData}` : undefined
     );
     try {
       const res = await submitEkycToServer(session, {
-        apiBaseUrl: DEFAULT_API_BASE_URL,
+        apiBaseUrl: targetBaseUrl,
         session: cleanSession || undefined,
-        apiKey: cleanApiKey,
+        apiKey: cleanApiKey || undefined,
         origin: 'web',
         customData: cleanCustomData || undefined,
       });
@@ -509,14 +494,28 @@ export function ReviewStep({
             <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-white">
-                  Debug: Session &amp; API Key
+                  Debug: Proxy URL / Session / API Key
                 </p>
                 <span className="text-[11px] text-slate-400">
-                  <code className="text-sky-300">ekyc.mdcsoftware.com.vn/api/v2</code>
+                  Mặc định: <code className="text-sky-300">{DEFAULT_API_BASE_URL}</code>
                 </span>
               </div>
 
               <div className="mt-2.5 flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="flex items-center gap-1 text-[11px] text-slate-300">
+                    <Globe className="h-3 w-3 text-sky-400" />
+                    Proxy URL (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    value={proxyUrl}
+                    onChange={(e) => setProxyUrl(e.target.value)}
+                    placeholder={`Mặc định: ${DEFAULT_API_BASE_URL}`}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-sky-500 focus:outline-none"
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div className="flex flex-col gap-1">
                     <label className="text-[11px] text-slate-300">
@@ -533,12 +532,13 @@ export function ReviewStep({
                   <div className="flex flex-col gap-1">
                     <label className="flex items-center gap-1 text-[11px] text-slate-300">
                       <KeyRound className="h-3 w-3 text-amber-400" />
-                      API Key
+                      API Key (tự điền nếu không dùng Proxy)
                     </label>
                     <input
                       type="text"
                       value={apiKey}
                       onChange={(e) => setApiKey(e.target.value)}
+                      placeholder="Nhập api_key..."
                       className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-sky-500 focus:outline-none"
                     />
                   </div>
@@ -554,27 +554,6 @@ export function ReviewStep({
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
                   />
                 </div>
-
-                {!hasUrlSession && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5">
-                    <span className="text-[11px] text-slate-400">
-                      Tạo nhanh Session qua WebSocket:
-                    </span>
-                    <button
-                      type="button"
-                      disabled={creatingSession || !apiKey.trim()}
-                      onClick={handleCreateTestSession}
-                      className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300 disabled:opacity-50"
-                    >
-                      {creatingSession ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-3 w-3" />
-                      )}
-                      Tạo Session (WS)
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -667,7 +646,10 @@ export function ReviewStep({
 
           <button
             type="button"
-            disabled={submitting || (!String(sessionId ?? '').trim() && !apiKey.trim())}
+            disabled={
+              submitting ||
+              (!proxyUrl.trim() && !String(sessionId ?? '').trim() && !apiKey.trim())
+            }
             onClick={handleSubmitServer}
             className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50 sm:flex-none"
           >

@@ -4,15 +4,96 @@ export const DEFAULT_API_BASE_URL = import.meta.env.DEV
   ? '/api-ekyc'
   : 'https://ekyc.mdcsoftware.com.vn/api';
 
+/*
+// Commented off: WebSocket session creation is handled by the host backend in production
 export const PROD_WS_URL = 'wss://ekyc.mdcsoftware.com.vn/ws';
-export const DEMO_TEST_API_KEY = '0937dd79679445ee83797a231f3fa87a';
+
+export function createTestSessionViaWs(
+  wsUrl = PROD_WS_URL,
+  apiKey = '',
+  customData = ''
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const ws = new WebSocket(wsUrl);
+
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+        reject(new Error('Hết thời gian kết nối WebSocket tạo session (15s)'));
+      }
+    }, 15_000);
+
+    ws.onopen = () => {
+      ws.send(
+        JSON.stringify({
+          action: 'create_check',
+          api_key: apiKey,
+          origin: 'web',
+          custom_data: customData,
+        })
+      );
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as {
+          action?: string;
+          Result?: string;
+          Reason?: string;
+          session?: string | number;
+        };
+        if (msg.action === 'create_check') {
+          settled = true;
+          window.clearTimeout(timeoutId);
+          ws.close();
+          if (msg.Result === 'Success' && msg.session !== undefined && msg.session !== null) {
+            resolve(String(msg.session));
+          } else {
+            reject(new Error(msg.Reason || 'Server từ chối tạo session'));
+          }
+        }
+      } catch (err) {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        ws.close();
+        reject(err instanceof Error ? err : new Error('Phản hồi WebSocket không hợp lệ'));
+      }
+    };
+
+    ws.onerror = () => {
+      if (!settled) {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        reject(new Error(`Không thể kết nối WebSocket tới ${wsUrl}`));
+      }
+    };
+  });
+}
+*/
+
+export function normalizeProxyUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/')) return trimmed;
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed.replace(/^http:\/\//i, '')}`;
+}
 
 export interface EkycServerConfig {
-  /** Base API URL (e.g. '/api-ekyc' in dev proxy or 'https://ekyc.mdcsoftware.com.vn/api' in prod) */
+  /** Base API URL (from ?proxy_url=... or DEFAULT_API_BASE_URL) */
   apiBaseUrl: string;
-  /** Optional Session ID received from URL query (?session=...) or created via test WebSocket */
+  /** Optional Session ID received from URL query (?session=...) */
   session?: string;
-  /** API key (required when verifying directly or without session) */
+  /** Optional API key (omitted when authenticating via partner proxy_url) */
   apiKey?: string;
   origin?: string;
   customData?: string;
@@ -59,80 +140,7 @@ export interface EkycSubmitResult {
 }
 
 /**
- * DEMO/TEST ONLY: Creates a new eKYC session via WebSocket (`create_check`),
- * matching the exact protocol in `eKYC.js`.
- * In production, the host web app creates the session on its backend and passes `?session=...` to this web app.
- */
-export function createTestSessionViaWs(
-  wsUrl = PROD_WS_URL,
-  apiKey = DEMO_TEST_API_KEY,
-  customData = ''
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const ws = new WebSocket(wsUrl);
-
-    const timeoutId = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        try {
-          ws.close();
-        } catch {
-          // ignore
-        }
-        reject(new Error('Hết thời gian kết nối WebSocket tạo session (15s)'));
-      }
-    }, 15_000);
-
-    ws.onopen = () => {
-      ws.send(
-        JSON.stringify({
-          action: 'create_check',
-          api_key: apiKey,
-          origin: 'web',
-          custom_data: customData,
-        })
-      );
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(String(event.data)) as {
-          action?: string;
-          Result?: string;
-          Reason?: string;
-          session?: string;
-        };
-        if (msg.action === 'create_check') {
-          settled = true;
-          window.clearTimeout(timeoutId);
-          ws.close();
-          if (msg.Result === 'Success' && msg.session !== undefined && msg.session !== null) {
-            resolve(String(msg.session));
-          } else {
-            reject(new Error(msg.Reason || 'Server từ chối tạo session'));
-          }
-        }
-      } catch (err) {
-        settled = true;
-        window.clearTimeout(timeoutId);
-        ws.close();
-        reject(err instanceof Error ? err : new Error('Phản hồi WebSocket không hợp lệ'));
-      }
-    };
-
-    ws.onerror = () => {
-      if (!settled) {
-        settled = true;
-        window.clearTimeout(timeoutId);
-        reject(new Error(`Không thể kết nối WebSocket tới ${wsUrl}`));
-      }
-    };
-  });
-}
-
-/**
- * Builds the `multipart/form-data` payload for `/api/v2/verify`
+ * Builds the `multipart/form-data` payload for `/v2/verify`
  * (ported from `NationalIdRepository.java`).
  */
 export function buildMatchFormData(
@@ -165,7 +173,7 @@ export function buildMatchFormData(
 }
 
 /**
- * Builds the separate video upload `multipart/form-data` payload for `/api/v2/upload_video`.
+ * Builds the separate video upload `multipart/form-data` payload for `/v2/upload_video`.
  */
 export function buildVideoFormData(
   videoBlob: Blob,
@@ -238,9 +246,8 @@ export async function submitEkycDemo(data: EkycSessionData): Promise<EkycSubmitR
 }
 
 /**
- * Production submission using `session` (no API key required when authenticated via session):
- * 1) POST `/v2/verify` with images + `session` + `platform=web`
- * 2) POST `/v2/upload_video` with `verify_video` + `transaction`
+ * Submits verification to either the partner's `proxy_url` (no API key header needed)
+ * or directly to `DEFAULT_API_BASE_URL` (with user-supplied `api_key` / `session`).
  */
 export async function submitEkycToServer(
   data: EkycSessionData,
@@ -249,13 +256,11 @@ export async function submitEkycToServer(
   if (!data.frontCard || !data.liveness) {
     throw new Error('Dữ liệu eKYC chưa đầy đủ');
   }
+
   const sessionStr = String(config.session ?? '').trim();
   const apiKeyStr = String(config.apiKey ?? '').trim();
-  if (!sessionStr && !apiKeyStr) {
-    throw new Error('Cần có ít nhất API Key hoặc Session ID để gửi lên server');
-  }
+  const base = (config.apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
 
-  const base = config.apiBaseUrl.replace(/\/+$/, '');
   const headers: Record<string, string> = {};
   if (apiKeyStr) {
     headers['api-key'] = apiKeyStr;
