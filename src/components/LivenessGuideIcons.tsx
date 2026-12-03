@@ -22,14 +22,11 @@ export function FaceSilhouetteOverlay({ tone }: FaceSilhouetteOverlayProps) {
   const stroke = TONE_STROKE[tone];
 
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden pb-16 pt-6 sm:pb-20 sm:pt-8">
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden px-12 pb-20 pt-8 sm:px-16 sm:pb-24 sm:pt-10">
       <svg
         viewBox="0 0 220 280"
-        style={{
-          width: 'min(56%, calc((100% - 8px) * 11 / 14))',
-          aspectRatio: '11 / 14',
-          overflow: 'visible',
-        }}
+        preserveAspectRatio="xMidYMid meet"
+        className="h-full w-full overflow-visible"
         aria-hidden="true"
       >
         {/* Outer dark mask with face-shaped cutout */}
