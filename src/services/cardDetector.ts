@@ -158,17 +158,17 @@ export class TFLiteCardDetector {
   }
 
   /**
-   * Runs card & 4-corner detection on a video frame.
+   * Runs card & 4-corner detection on a video frame or captured canvas.
    * Returns null if fewer than 4 consistent corners of the same card type are detected.
    */
-  detect(video: HTMLVideoElement): CardDetectionResult | null {
-    if (!this.ready || !this.model || video.videoWidth === 0 || video.videoHeight === 0) {
+  detect(source: HTMLVideoElement | HTMLCanvasElement): CardDetectionResult | null {
+    const srcW = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+    const srcH = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+    if (!this.ready || !this.model || srcW === 0 || srcH === 0) {
       return null;
     }
 
     const inputSize = this.config.inputSize;
-    const srcW = video.videoWidth;
-    const srcH = video.videoHeight;
 
     // 1. Letterbox resize onto gray 416x416 canvas (matches FourPointDetector.java)
     const scale = Math.min(inputSize / srcW, inputSize / srcH);
@@ -179,7 +179,7 @@ export class TFLiteCardDetector {
 
     this.letterboxCtx.fillStyle = '#808080';
     this.letterboxCtx.fillRect(0, 0, inputSize, inputSize);
-    this.letterboxCtx.drawImage(video, xTranslation, yTranslation, resizedW, resizedH);
+    this.letterboxCtx.drawImage(source, xTranslation, yTranslation, resizedW, resizedH);
 
     // 2. Run TFLite inference inside tf.tidy to avoid WebGL/WASM tensor leaks
     let rawOutputData: Float32Array | null = null;

@@ -306,6 +306,38 @@ export function CardCaptureStep({
     setIsCapturing(true);
 
     try {
+      // Grab full-resolution frame and try 4-corner TFLite crop first
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const fullFrame = document.createElement('canvas');
+      fullFrame.width = vw;
+      fullFrame.height = vh;
+      const ctx = fullFrame.getContext('2d');
+      if (!ctx) throw new Error('Could not initialize 2D context');
+      ctx.drawImage(video, 0, 0, vw, vh);
+
+      const detection = cardDetector.isReady() ? cardDetector.detect(fullFrame) : null;
+      if (detection) {
+        const outW = detection.cardType === 'PASSPORT' ? 1800 : 1600;
+        const outH = 1000;
+        const warpedCanvas = warpCardPerspective(fullFrame, detection.corners, outW, outH);
+        const { blob, dataUrl } = await canvasToJpegBlob(warpedCanvas, 0.93);
+        playAudioPrompt('/audio/ding.mp3', muted);
+
+        setPreviewCard({
+          blob,
+          dataUrl,
+          width: outW,
+          height: outH,
+          cardType: detection.cardType,
+          cardPoseType: detection.cardPoseType,
+          captureMethod: 'manual-4point',
+          capturedAt: Date.now(),
+        });
+        return;
+      }
+
+      // Fallback: crop centered guide box when 4 corners could not be detected
       const croppedCanvas = cropGuideFrame(video, 0.84, 1600, 1000);
       const { blob, dataUrl } = await canvasToJpegBlob(croppedCanvas, 0.92);
       playAudioPrompt('/audio/ding.mp3', muted);

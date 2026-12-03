@@ -38,7 +38,7 @@ export interface CapturedCard {
   height: number;
   cardType: NationalIdType;
   cardPoseType: CardPoseType;
-  captureMethod: 'auto-4point' | 'manual-frame';
+  captureMethod: 'auto-4point' | 'manual-4point' | 'manual-frame';
   capturedAt: number;
 }
 
