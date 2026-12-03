@@ -110,6 +110,7 @@ export class MediaPipeLivenessDetector {
   private landmarker: FaceLandmarker | null = null;
   private initPromise: Promise<void> | null = null;
   private lastVideoTime = -1;
+  private lastDetectTimestampMs = -1;
 
   isReady(): boolean {
     return this.landmarker !== null;
@@ -119,27 +120,37 @@ export class MediaPipeLivenessDetector {
     if (this.landmarker) return;
     if (this.initPromise) return this.initPromise;
 
+    // Android WebGL GPU delegate (especially Adreno float16 / Mali) frequently fails to
+    // detect faces or stalls; XNNPACK CPU WASM is reliable and fast on Android.
+    const isAndroid =
+      typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+    const preferredDelegate: 'CPU' | 'GPU' = isAndroid ? 'CPU' : 'GPU';
+
     this.initPromise = (async () => {
       const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
       this.landmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath: FACE_LANDMARKER_MODEL_URL,
-          delegate: 'GPU',
+          delegate: preferredDelegate,
         },
         runningMode: 'VIDEO',
         numFaces: 2,
         outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true,
-        minFaceDetectionConfidence: 0.55,
-        minFacePresenceConfidence: 0.55,
-        minTrackingConfidence: 0.55,
+        minFaceDetectionConfidence: 0.5,
+        minFacePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
       });
     })();
 
     try {
       await this.initPromise;
     } catch (err) {
-      // Fallback to CPU delegate if WebGL/GPU delegate fails on certain mobile browsers
+      // Fallback to CPU delegate if WebGL/GPU delegate fails
+      if (preferredDelegate === 'CPU') {
+        this.initPromise = null;
+        throw err;
+      }
       try {
         const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
         this.landmarker = await FaceLandmarker.createFromOptions(vision, {
@@ -151,6 +162,9 @@ export class MediaPipeLivenessDetector {
           numFaces: 2,
           outputFaceBlendshapes: true,
           outputFacialTransformationMatrixes: true,
+          minFaceDetectionConfidence: 0.5,
+          minFacePresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
         });
       } catch {
         this.initPromise = null;
@@ -164,12 +178,15 @@ export class MediaPipeLivenessDetector {
       return null;
     }
 
-    if (video.currentTime === this.lastVideoTime) {
+    if (video.currentTime > 0 && video.currentTime === this.lastVideoTime) {
       return null;
     }
     this.lastVideoTime = video.currentTime;
 
-    const result = this.landmarker.detectForVideo(video, timestampMs);
+    const safeTs = Math.max(Math.round(timestampMs), this.lastDetectTimestampMs + 1);
+    this.lastDetectTimestampMs = safeTs;
+
+    const result = this.landmarker.detectForVideo(video, safeTs);
     const faceCount = result.faceLandmarks?.length ?? 0;
 
     if (faceCount === 0) {
@@ -216,9 +233,11 @@ export class MediaPipeLivenessDetector {
       const r02 = matrix[8];
       const r12 = matrix[9];
       const r22 = matrix[10];
-      yawDeg = Math.atan2(r02, r22) * (180 / Math.PI);
-      pitchDeg =
+      const rawYaw = Math.atan2(r02, r22) * (180 / Math.PI);
+      const rawPitch =
         Math.atan2(-r12, Math.sqrt(r02 * r02 + r22 * r22)) * (180 / Math.PI);
+      yawDeg = Number.isFinite(rawYaw) ? rawYaw : 0;
+      pitchDeg = Number.isFinite(rawPitch) ? rawPitch : 0;
     }
 
     // Compute roll cleanly from outer eye corners (#33 = user's right eye, #263 = user's left eye).
