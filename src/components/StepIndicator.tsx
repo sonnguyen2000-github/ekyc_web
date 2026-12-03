@@ -1,15 +1,42 @@
-import { Check, CreditCard, ScanFace, FileCheck2 } from 'lucide-react';
+import { Check, CreditCard, FileCheck2 } from 'lucide-react';
 import type { EkycStep } from '../types/ekyc';
+import { FigmaIcon } from './FigmaIcon';
 
 interface StepIndicatorProps {
   currentStep: EkycStep;
 }
 
-const STEPS: { id: EkycStep; label: string; shortLabel: string; icon: typeof CreditCard }[] = [
-  { id: 'FRONT_CARD', label: 'CCCD Mặt trước', shortLabel: 'Mặt trước', icon: CreditCard },
-  { id: 'BACK_CARD', label: 'CCCD Mặt sau', shortLabel: 'Mặt sau', icon: CreditCard },
-  { id: 'LIVENESS', label: 'Liveness', shortLabel: 'Liveness', icon: ScanFace },
-  { id: 'REVIEW', label: 'Kết quả', shortLabel: 'Kết quả', icon: FileCheck2 },
+const STEPS: {
+  id: EkycStep;
+  label: string;
+  shortLabel: string;
+  figmaIcon?: string;
+  lucideIcon?: typeof CreditCard;
+}[] = [
+  {
+    id: 'FRONT_CARD',
+    label: 'CCCD Mặt trước',
+    shortLabel: 'Mặt trước',
+    figmaIcon: '/icons/figma/id-card.svg',
+  },
+  {
+    id: 'BACK_CARD',
+    label: 'CCCD Mặt sau',
+    shortLabel: 'Mặt sau',
+    lucideIcon: CreditCard,
+  },
+  {
+    id: 'LIVENESS',
+    label: 'Liveness',
+    shortLabel: 'Liveness',
+    figmaIcon: '/icons/figma/face-id.svg',
+  },
+  {
+    id: 'REVIEW',
+    label: 'Kết quả',
+    shortLabel: 'Kết quả',
+    lucideIcon: FileCheck2,
+  },
 ];
 
 export function StepIndicator({ currentStep }: StepIndicatorProps) {
@@ -20,7 +47,7 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
     <nav aria-label="eKYC progress" className="w-full">
       <ol className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
         {STEPS.map((step, idx) => {
-          const Icon = step.icon;
+          const LucideIcon = step.lucideIcon;
           const isDone = idx < currentIdx;
           const isCurrent = idx === currentIdx;
 
@@ -44,7 +71,16 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
                       : 'bg-slate-800 text-slate-400'
                 }`}
               >
-                {isDone ? <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> : <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />}
+                {isDone ? (
+                  <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                ) : step.figmaIcon ? (
+                  <FigmaIcon
+                    src={step.figmaIcon}
+                    className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                  />
+                ) : LucideIcon ? (
+                  <LucideIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                ) : null}
               </span>
               <span className="max-w-full truncate text-[10px] font-medium leading-tight sm:text-xs">
                 <span className="hidden sm:inline">{step.label}</span>
