@@ -324,24 +324,12 @@ export function ReviewStep({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setCountdownSec(null);
-              onRestart();
-            }}
-            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 sm:text-sm"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Thực hiện lại
-          </button>
-
-          {embedContext.canAutoExit && (
+        {embedContext.canAutoExit ? (
+          <div className="flex shrink-0 items-center">
             <button
               type="button"
               onClick={handleExitNow}
-              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
             >
               {embedContext.exitLabel === 'Đóng' ? (
                 <X className="h-4 w-4" />
@@ -351,8 +339,12 @@ export function ReviewStep({
               {embedContext.exitLabel}
               {countdownSec !== null ? ` (${countdownSec}s)` : ''}
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <p className="shrink-0 text-center text-xs text-slate-400">
+            Quá trình xác thực đã hoàn tất. Bạn có thể đóng trang này.
+          </p>
+        )}
       </div>
     );
   }
