@@ -18,17 +18,26 @@ export interface EkycPostMessagePayload {
   data?: unknown;
 }
 
+function normalizeRedirectUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `${window.location.protocol}${trimmed}`;
+  if (trimmed.startsWith('/')) return trimmed;
+  return `https://${trimmed}`;
+}
+
 export function detectEmbedContext(): EmbedContext {
   const params = new URLSearchParams(window.location.search);
   const explicitMode = (params.get('mode') || params.get('embed') || '')
     .trim()
     .toLowerCase();
-  const redirectUrl = (
+  const redirectUrl = normalizeRedirectUrl(
     params.get('redirect_url') ||
-    params.get('back_link') ||
-    params.get('return_url') ||
-    ''
-  ).trim();
+      params.get('back_link') ||
+      params.get('return_url') ||
+      ''
+  );
 
   let isInIframe = false;
   try {
