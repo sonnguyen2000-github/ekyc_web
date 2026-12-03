@@ -93,25 +93,98 @@ export function LivenessPreStartGuide() {
   );
 }
 
-const ACTION_FIGMA_ICON: Record<LivenessActionType, { src: string; colorClass: string }> = {
-  LOOK_STRAIGHT: { src: '/icons/figma/face-id.svg', colorClass: 'text-sky-400' },
-  LOOK_LEFT: { src: '/icons/figma/arrow-left.svg', colorClass: 'text-emerald-400' },
-  LOOK_RIGHT: { src: '/icons/figma/arrow-right.svg', colorClass: 'text-emerald-400' },
-  SMILE: { src: '/icons/figma/smile.svg', colorClass: 'text-emerald-400' },
-  BLINK_EYE: { src: '/icons/figma/eye-closed.svg', colorClass: 'text-sky-400' },
-  INCLINE_LEFT: { src: '/icons/figma/rotate-left.svg', colorClass: 'text-emerald-400' },
-  INCLINE_RIGHT: { src: '/icons/figma/rotate-right.svg', colorClass: 'text-emerald-400' },
-};
-
 interface LivenessActionIllustrationProps {
   action: LivenessActionType;
 }
 
 export function LivenessActionIllustration({ action }: LivenessActionIllustrationProps) {
-  const { src, colorClass } = ACTION_FIGMA_ICON[action];
-  return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90">
-      <FigmaIcon src={src} className={`h-6 w-6 ${colorClass}`} />
-    </div>
-  );
+  switch (action) {
+    case 'LOOK_STRAIGHT':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <circle cx="28" cy="28" r="20" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.2" />
+          <circle cx="21" cy="24" r="2.5" fill="#e2e8f0" />
+          <circle cx="35" cy="24" r="2.5" fill="#e2e8f0" />
+          <path d="M22 35h12" stroke="#e2e8f0" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'LOOK_LEFT':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <circle cx="30" cy="28" r="18" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.2" />
+          <circle cx="21" cy="24" r="2.4" fill="#e2e8f0" />
+          <circle cx="31" cy="24" r="2.4" fill="#e2e8f0" />
+          <path d="M21 34h8" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M16 14l-7 7 7 7" fill="none" stroke="#34d399" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M9 21h12" stroke="#34d399" strokeWidth="2.8" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'LOOK_RIGHT':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <circle cx="26" cy="28" r="18" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.2" />
+          <circle cx="25" cy="24" r="2.4" fill="#e2e8f0" />
+          <circle cx="35" cy="24" r="2.4" fill="#e2e8f0" />
+          <path d="M27 34h8" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M40 14l7 7-7 7" fill="none" stroke="#34d399" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M47 21H35" stroke="#34d399" strokeWidth="2.8" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'SMILE':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <circle cx="28" cy="28" r="20" fill="#0f172a" stroke="#34d399" strokeWidth="2.2" />
+          <circle cx="21" cy="23" r="2.5" fill="#e2e8f0" />
+          <circle cx="35" cy="23" r="2.5" fill="#e2e8f0" />
+          <path
+            d="M19 32c2.5 5 15.5 5 18 0"
+            fill="none"
+            stroke="#34d399"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+
+    case 'BLINK_EYE':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <circle cx="28" cy="28" r="20" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.2" />
+          <path d="M17 24c2 3 6 3 8 0" fill="none" stroke="#34d399" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M31 24c2 3 6 3 8 0" fill="none" stroke="#34d399" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M22 35h12" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'INCLINE_LEFT':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <g transform="rotate(-18 28 30)">
+            <circle cx="28" cy="30" r="17" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.2" />
+            <circle cx="22" cy="26" r="2.3" fill="#e2e8f0" />
+            <circle cx="34" cy="26" r="2.3" fill="#e2e8f0" />
+            <path d="M23 36h10" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+          <path d="M17 11a18 18 0 0 0-8 10" fill="none" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M7 17l2 5 5-2" fill="none" stroke="#34d399" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'INCLINE_RIGHT':
+      return (
+        <svg viewBox="0 0 56 56" className="h-11 w-11 shrink-0" aria-hidden="true">
+          <g transform="rotate(18 28 30)">
+            <circle cx="28" cy="30" r="17" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.2" />
+            <circle cx="22" cy="26" r="2.3" fill="#e2e8f0" />
+            <circle cx="34" cy="26" r="2.3" fill="#e2e8f0" />
+            <path d="M23 36h10" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+          <path d="M39 11a18 18 0 0 1 8 10" fill="none" stroke="#34d399" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M49 17l-2 5-5-2" fill="none" stroke="#34d399" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+  }
 }
