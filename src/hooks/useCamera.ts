@@ -3,10 +3,17 @@ import { useI18n } from '../i18n/I18nContext';
 
 export interface UseCameraOptions {
   preferredFacingMode: 'user' | 'environment';
-  defaultZoom?: 1 | 2;
+  preferTelephoto?: boolean;
   idealWidth?: number;
   idealHeight?: number;
   enabled?: boolean;
+}
+
+export interface CameraLensInfo {
+  deviceId: string;
+  label: string;
+  shortLabel: string;
+  kind: 'ultrawide' | 'main' | 'telephoto' | 'other';
 }
 
 export interface UseCameraResult {
@@ -19,22 +26,54 @@ export interface UseCameraResult {
   isMirrored: boolean;
   facingMode: 'user' | 'environment';
   canFlip: boolean;
-  zoom: 1 | 2;
-  canZoom: boolean;
+  lensLabel: string;
+  canSwitchLens: boolean;
   switchCamera: () => void;
-  toggleZoom: () => void;
+  switchLens: () => void;
   triggerFocus: () => void;
   retry: () => void;
 }
 
 type ExtendedCapabilities = MediaTrackCapabilities & {
   focusMode?: string[];
-  zoom?: { min?: number; max?: number; step?: number };
 };
+
+function isFrontLabel(label: string): boolean {
+  return /\b(front|user|selfie|facetime|trước)\b/i.test(label);
+}
+
+function isBackLabel(label: string): boolean {
+  return /\b(back|rear|environment|wide|telephoto|ultra|sau)\b/i.test(label);
+}
+
+function buildSideLenses(devices: MediaDeviceInfo[], side: 'user' | 'environment'): CameraLensInfo[] {
+  const sideRaw = devices.filter((d) =>
+    side === 'user' ? isFrontLabel(d.label) : isBackLabel(d.label)
+  );
+  const nonVirtual = sideRaw.filter(
+    (d) => !/\b(dual|triple|quad|logical)\b/i.test(d.label)
+  );
+  const pool = nonVirtual.length > 0 ? nonVirtual : sideRaw;
+
+  return pool.map((d, idx) => {
+    const label = d.label || `Camera ${idx + 1}`;
+    if (/ultra[\s-]*wide|0\.5|0\.6/i.test(label)) {
+      return { deviceId: d.deviceId, label, shortLabel: '0.5x', kind: 'ultrawide' };
+    }
+    if (/telephoto|\b2x\b|\b3x\b/i.test(label)) {
+      const mag = /\b3x\b/i.test(label) ? '3x' : '2x';
+      return { deviceId: d.deviceId, label, shortLabel: mag, kind: 'telephoto' };
+    }
+    if (idx === 0 || /\b(back camera|front camera|wide)\b/i.test(label)) {
+      return { deviceId: d.deviceId, label, shortLabel: '1x', kind: 'main' };
+    }
+    return { deviceId: d.deviceId, label, shortLabel: `Cam ${idx + 1}`, kind: 'other' };
+  });
+}
 
 export function useCamera({
   preferredFacingMode,
-  defaultZoom = 1,
+  preferTelephoto = false,
   idealWidth = 1280,
   idealHeight = 720,
   enabled = true,
@@ -50,17 +89,14 @@ export function useCamera({
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>(preferredFacingMode);
   const [isMirrored, setIsMirrored] = useState(preferredFacingMode === 'user');
-  const [zoom, setZoom] = useState<1 | 2>(defaultZoom);
-  const [canZoom, setCanZoom] = useState(false);
-  const desiredZoomRef = useRef<1 | 2>(defaultZoom);
+  const autoTeleAppliedRef = useRef(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     setFacingMode(preferredFacingMode);
     setSelectedDeviceId(null);
-    desiredZoomRef.current = defaultZoom;
-    setZoom(defaultZoom);
-  }, [preferredFacingMode, defaultZoom]);
+    autoTeleAppliedRef.current = false;
+  }, [preferredFacingMode]);
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -144,46 +180,18 @@ export function useCamera({
           setActiveDeviceId(settings.deviceId);
         }
 
-        // Request continuous autofocus & default zoom (1x/2x) when supported
+        // Request continuous autofocus when supported (no digital zoom applied)
         if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
           try {
             const caps = videoTrack.getCapabilities() as ExtendedCapabilities;
-            const advancedConstraints: MediaTrackConstraintSet[] = [];
-
             if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-              advancedConstraints.push({ focusMode: 'continuous' } as MediaTrackConstraintSet);
-            }
-
-            const minZ = caps.zoom?.min ?? 1;
-            const maxZ = caps.zoom?.max ?? 1;
-            const supports2x = Boolean(caps.zoom && maxZ >= 2 && minZ <= 1.2);
-
-            if (!cancelled) {
-              setCanZoom(supports2x);
-            }
-
-            if (supports2x) {
-              const targetZoom = Math.min(maxZ, Math.max(minZ, desiredZoomRef.current));
-              advancedConstraints.push({ zoom: targetZoom } as MediaTrackConstraintSet);
-              if (!cancelled) {
-                setZoom(targetZoom >= 1.8 ? 2 : 1);
-              }
-            } else if (!cancelled) {
-              setZoom(1);
-            }
-
-            if (advancedConstraints.length > 0) {
-              await videoTrack.applyConstraints({ advanced: advancedConstraints });
+              await videoTrack.applyConstraints({
+                advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+              });
             }
           } catch {
-            if (!cancelled) {
-              setCanZoom(false);
-              setZoom(1);
-            }
+            // Focus constraints are best-effort; ignore on browsers that reject them
           }
-        } else if (!cancelled) {
-          setCanZoom(false);
-          setZoom(1);
         }
 
         // Detect whether active camera is front-facing (should mirror preview) or rear-facing
@@ -205,6 +213,22 @@ export function useCamera({
           const videoInputs = allDevices.filter((d) => d.kind === 'videoinput');
           if (!cancelled) {
             setDevices(videoInputs);
+
+            // If preferTelephoto is enabled (e.g. card capture on rear cam) and an explicit
+            // hardware telephoto/2x lens exists, switch to that physical deviceId once.
+            if (
+              preferTelephoto &&
+              facingMode === 'environment' &&
+              !selectedDeviceId &&
+              !autoTeleAppliedRef.current
+            ) {
+              autoTeleAppliedRef.current = true;
+              const rearLenses = buildSideLenses(videoInputs, 'environment');
+              const teleLens = rearLenses.find((l) => l.kind === 'telephoto');
+              if (teleLens && teleLens.deviceId !== settings?.deviceId) {
+                setSelectedDeviceId(teleLens.deviceId);
+              }
+            }
           }
         } catch {
           // ignore enumerateDevices failure
@@ -244,46 +268,45 @@ export function useCamera({
       cancelled = true;
       stopStream();
     };
-  }, [enabled, facingMode, idealWidth, idealHeight, selectedDeviceId, retryCount, stopStream, t.camera]);
+  }, [
+    enabled,
+    facingMode,
+    idealWidth,
+    idealHeight,
+    preferTelephoto,
+    selectedDeviceId,
+    retryCount,
+    stopStream,
+    t.camera,
+  ]);
 
-  const switchCamera = useCallback(() => {
-    setSelectedDeviceId(null);
-    setFacingMode((prev) => {
-      const next = prev === 'user' ? 'environment' : 'user';
-      desiredZoomRef.current = next === preferredFacingMode ? defaultZoom : 1;
-      return next;
-    });
-  }, [defaultZoom, preferredFacingMode]);
+  const frontLenses = buildSideLenses(devices, 'user');
+  const backLenses = buildSideLenses(devices, 'environment');
+  const sameSideLenses = facingMode === 'user' ? frontLenses : backLenses;
 
-  const toggleZoom = useCallback(() => {
-    const track = streamRef.current?.getVideoTracks()[0];
-    if (!track || typeof track.getCapabilities !== 'function') return;
-    const caps = track.getCapabilities() as ExtendedCapabilities;
-    const minZ = caps.zoom?.min ?? 1;
-    const maxZ = caps.zoom?.max ?? 1;
-    if (!caps.zoom || maxZ < 2 || minZ > 1.2) return;
+  const activeLens = sameSideLenses.find((l) => l.deviceId === activeDeviceId);
+  const lensLabel = activeLens?.shortLabel ?? '1x';
+  const canSwitchLens = sameSideLenses.length >= 2;
 
-    const nextZoom: 1 | 2 = zoom === 1 ? 2 : 1;
-    const clamped = Math.min(maxZ, Math.max(minZ, nextZoom));
-    desiredZoomRef.current = nextZoom;
-    setZoom(nextZoom);
-
-    void track
-      .applyConstraints({
-        advanced: [{ zoom: clamped } as MediaTrackConstraintSet],
-      })
-      .catch(() => {});
-  }, [zoom]);
-
-  const hasFrontDevice = devices.some((d) =>
-    /\b(front|user|selfie|facetime|trước)\b/i.test(d.label)
-  );
-  const hasBackDevice = devices.some((d) =>
-    /\b(back|rear|environment|wide|telephoto|ultra|sau)\b/i.test(d.label)
-  );
+  const hasFrontDevice = frontLenses.length > 0;
+  const hasBackDevice = backLenses.length > 0;
   const canFlip =
     devices.length >= 2 &&
     ((hasFrontDevice && hasBackDevice) || (!hasFrontDevice && !hasBackDevice));
+
+  const switchCamera = useCallback(() => {
+    setSelectedDeviceId(null);
+    setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
+  }, []);
+
+  const switchLens = useCallback(() => {
+    if (sameSideLenses.length < 2) return;
+    const idx = sameSideLenses.findIndex((l) => l.deviceId === activeDeviceId);
+    const next = sameSideLenses[(idx + 1) % sameSideLenses.length];
+    if (next) {
+      setSelectedDeviceId(next.deviceId);
+    }
+  }, [sameSideLenses, activeDeviceId]);
 
   const triggerFocus = useCallback(() => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -333,10 +356,10 @@ export function useCamera({
     isMirrored,
     facingMode,
     canFlip,
-    zoom,
-    canZoom,
+    lensLabel,
+    canSwitchLens,
     switchCamera,
-    toggleZoom,
+    switchLens,
     triggerFocus,
     retry,
   };

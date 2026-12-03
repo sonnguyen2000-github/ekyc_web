@@ -92,15 +92,15 @@ export function CardCaptureStep({
     isMirrored: autoMirrored,
     activeDeviceId,
     canFlip,
-    zoom,
-    canZoom,
+    lensLabel,
+    canSwitchLens,
     switchCamera,
-    toggleZoom,
+    switchLens,
     triggerFocus,
     retry,
   } = useCamera({
       preferredFacingMode: 'environment',
-      defaultZoom: 2,
+      preferTelephoto: true,
       idealWidth: 1280,
       idealHeight: 720,
       enabled: !previewCard,
@@ -620,19 +620,15 @@ export function CardCaptureStep({
             <FlipHorizontal2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{t.cardCapture.mirror}</span>
           </button>
-          {canZoom && (
+          {canSwitchLens && (
             <button
               type="button"
-              onClick={toggleZoom}
-              title={`${t.cardCapture.zoomLabel}: ${zoom}x`}
-              className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
-                zoom === 2
-                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-              }`}
+              onClick={switchLens}
+              title={`${t.cardCapture.zoomLabel}: ${lensLabel}`}
+              className="flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-800"
             >
               <ZoomIn className="h-3.5 w-3.5" />
-              <span>{zoom}x</span>
+              <span>{lensLabel}</span>
             </button>
           )}
           {canFlip && (
