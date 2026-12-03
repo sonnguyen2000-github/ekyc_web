@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ShieldCheck, X } from 'lucide-react';
 import { CardCaptureStep } from './components/CardCaptureStep';
 import { LivenessStep } from './components/LivenessStep';
 import { LogPanel } from './components/LogPanel';
 import { ReviewStep } from './components/ReviewStep';
 import { SessionSetupStep } from './components/SessionSetupStep';
 import { StepIndicator } from './components/StepIndicator';
+import {
+  detectEmbedContext,
+  executeEmbedExit,
+} from './utils/embedContext';
 import type {
   CapturedCard,
   EkycLogEntry,
@@ -63,6 +67,7 @@ function updateUrlSessionQuery(
 
 export function App() {
   const initialParams = useRef(readParamsFromUrl());
+  const embedCtx = useRef(detectEmbedContext());
   const isDebugMode = initialParams.current.isDebugMode;
   const hasAuthParams = Boolean(
     initialParams.current.sessionId || initialParams.current.apiKey
@@ -236,15 +241,41 @@ export function App() {
             </h1>
           </div>
 
-          {isDebugMode ? (
-            <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-              DEBUG{sessionId ? ` • ${sessionId.slice(0, 8)}...` : ''}
-            </span>
-          ) : (
-            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-              Bảo mật
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {isDebugMode ? (
+              <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                DEBUG • {embedCtx.current.mode}
+                {sessionId ? ` • ${sessionId.slice(0, 8)}...` : ''}
+              </span>
+            ) : (
+              <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                Bảo mật
+              </span>
+            )}
+
+            {embedCtx.current.canAutoExit && (
+              <button
+                type="button"
+                onClick={() => {
+                  appendLog('info', 'EMBED', `User bấm ${embedCtx.current.exitLabel} từ Header`);
+                  executeEmbedExit(embedCtx.current, {
+                    source: 'ekyc-web',
+                    event: 'ekyc:cancel',
+                    session: sessionId || undefined,
+                  });
+                }}
+                title={embedCtx.current.exitLabel}
+                className="flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
+              >
+                {embedCtx.current.exitLabel === 'Đóng' ? (
+                  <X className="h-3.5 w-3.5" />
+                ) : (
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                )}
+                <span>{embedCtx.current.exitLabel}</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -324,6 +355,7 @@ export function App() {
                   initialApiKey={apiKey}
                   customData={customData}
                   isDebugMode={isDebugMode}
+                  embedContext={embedCtx.current}
                   onLog={appendLog}
                   onJumpToStep={(target) => setStep(target)}
                   onRestart={handleRestart}

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Download,
   FileCode2,
@@ -9,7 +10,13 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  X,
 } from 'lucide-react';
+import {
+  executeEmbedExit,
+  postMessageToHost,
+  type EmbedContext,
+} from '../utils/embedContext';
 import {
   createTestSessionViaWs,
   DEFAULT_API_BASE_URL,
@@ -32,6 +39,7 @@ interface ReviewStepProps {
   initialApiKey?: string;
   customData?: string;
   isDebugMode?: boolean;
+  embedContext?: EmbedContext;
   onLog?: (
     level: 'info' | 'success' | 'warn' | 'error',
     step: string,
@@ -88,6 +96,12 @@ export function ReviewStep({
   initialApiKey = '',
   customData = '',
   isDebugMode = false,
+  embedContext = {
+    mode: 'standalone',
+    redirectUrl: '',
+    exitLabel: 'Quay lại',
+    canAutoExit: false,
+  },
   onLog,
   onJumpToStep,
   onRestart,
@@ -101,6 +115,8 @@ export function ReviewStep({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitResult, setSubmitResult] = useState<EkycSubmitResult | null>(null);
+  const [countdownSec, setCountdownSec] = useState<number | null>(null);
+  const [exitNotice, setExitNotice] = useState<string | null>(null);
 
   const { frontCard, backCard, liveness } = session;
   const hasUrlSession = Boolean(initialSessionId);
@@ -142,6 +158,16 @@ export function ReviewStep({
         customData: cleanCustomData || undefined,
       });
       setSubmitResult(res);
+      postMessageToHost({
+        source: 'ekyc-web',
+        event: 'ekyc:complete',
+        session: res.session,
+        transactionId: res.transactionId,
+        data: res.verifyResponse,
+      });
+      if (!isDebugMode && embedContext.canAutoExit) {
+        setCountdownSec(10);
+      }
       onLog?.(
         'success',
         'API_VERIFY',
@@ -172,6 +198,36 @@ export function ReviewStep({
   const videoExt = liveness?.videoMimeType.includes('mp4') ? 'mp4' : 'webm';
   const verifyRes = submitResult?.verifyResponse;
   const userOcr = verifyRes?.User;
+
+  const handleExitNow = () => {
+    setCountdownSec(null);
+    const handled = executeEmbedExit(embedContext, {
+      source: 'ekyc-web',
+      event: 'ekyc:close',
+      session: submitResult?.session,
+      transactionId: submitResult?.transactionId,
+      data: submitResult?.verifyResponse,
+    });
+    if (!handled) {
+      setExitNotice('Đã hoàn tất xác thực. Bạn có thể đóng tab trình duyệt này.');
+    } else if (embedContext.mode === 'iframe') {
+      setExitNotice('Đã gửi tín hiệu đóng về trang chủ.');
+    }
+  };
+
+  // 10-second auto-redirect / auto-close countdown after verification completes
+  useEffect(() => {
+    if (countdownSec === null) return;
+    if (countdownSec <= 0) {
+      handleExitNow();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCountdownSec((s) => (s !== null ? s - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdownSec]);
 
   // After BE responds in Production UI, show a clean single-screen result card
   if (!isDebugMode && submitResult) {
@@ -253,16 +309,50 @@ export function ReviewStep({
           <p className="text-[11px] text-slate-500">
             Mã giao dịch: <span className="font-mono text-slate-300">{submitResult.transactionId}</span>
           </p>
+
+          {countdownSec !== null && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-center text-xs text-sky-200">
+              Tự động {embedContext.exitLabel.toLowerCase()} sau{' '}
+              <strong className="font-bold text-white">{countdownSec}s</strong>...
+            </div>
+          )}
+
+          {exitNotice && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-center text-xs text-emerald-200">
+              {exitNotice}
+            </div>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onRestart}
-          className="flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Thực hiện lại
-        </button>
+        <div className="flex shrink-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setCountdownSec(null);
+              onRestart();
+            }}
+            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 sm:text-sm"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Thực hiện lại
+          </button>
+
+          {embedContext.canAutoExit && (
+            <button
+              type="button"
+              onClick={handleExitNow}
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+            >
+              {embedContext.exitLabel === 'Đóng' ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <ArrowLeft className="h-4 w-4" />
+              )}
+              {embedContext.exitLabel}
+              {countdownSec !== null ? ` (${countdownSec}s)` : ''}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
