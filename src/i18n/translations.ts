@@ -41,6 +41,7 @@ export interface Translations {
     confirm: string;
     mirror: string;
     switchCam: string;
+    zoomLabel: string;
     manualCapture: string;
     back: string;
     retry: string;
@@ -177,7 +178,8 @@ export const TRANSLATIONS: Record<SupportedLang, Translations> = {
       retake: 'Chụp lại',
       confirm: 'Xác nhận',
       mirror: 'Gương',
-      switchCam: 'Đổi cam',
+      switchCam: 'Lật cam',
+      zoomLabel: 'Tiêu cự',
       manualCapture: 'Chụp thủ công',
       back: 'Quay lại',
       retry: 'Thử lại',
@@ -349,7 +351,8 @@ export const TRANSLATIONS: Record<SupportedLang, Translations> = {
       retake: 'Retake',
       confirm: 'Confirm',
       mirror: 'Mirror',
-      switchCam: 'Switch',
+      switchCam: 'Flip',
+      zoomLabel: 'Zoom',
       manualCapture: 'Manual Capture',
       back: 'Back',
       retry: 'Retry',

@@ -6,9 +6,11 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  SwitchCamera,
   Video,
   Volume2,
   VolumeX,
+  ZoomIn,
 } from 'lucide-react';
 import { useCamera } from '../hooks/useCamera';
 import { useI18n } from '../i18n/I18nContext';
@@ -119,9 +121,16 @@ export function LivenessStep({
     stream,
     isReady: cameraReady,
     error: cameraError,
+    isMirrored,
+    canFlip,
+    zoom,
+    canZoom,
+    switchCamera,
+    toggleZoom,
     retry,
   } = useCamera({
     preferredFacingMode: 'user',
+    defaultZoom: 1,
     idealWidth: 640,
     idealHeight: 480,
     enabled: true,
@@ -469,19 +478,47 @@ export function LivenessStep({
           {t.liveness.title}
         </h2>
 
-        <button
-          type="button"
-          onClick={onToggleMute}
-          title={muted ? t.liveness.soundOff : t.liveness.soundOn}
-          className="flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
-        >
-          {muted ? (
-            <VolumeX className="h-3.5 w-3.5 text-slate-400" />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+        <div className="flex items-center gap-1.5">
+          {canZoom && (
+            <button
+              type="button"
+              onClick={toggleZoom}
+              title={`${t.cardCapture.zoomLabel}: ${zoom}x`}
+              className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                zoom === 2
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+              <span>{zoom}x</span>
+            </button>
           )}
-          {muted ? t.liveness.soundOff : t.liveness.soundOn}
-        </button>
+          {canFlip && (
+            <button
+              type="button"
+              onClick={switchCamera}
+              title={t.cardCapture.switchCam}
+              className="flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
+            >
+              <SwitchCamera className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.cardCapture.switchCam}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleMute}
+            title={muted ? t.liveness.soundOff : t.liveness.soundOn}
+            className="flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
+          >
+            {muted ? (
+              <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+            )}
+            {muted ? t.liveness.soundOff : t.liveness.soundOn}
+          </button>
+        </div>
       </div>
 
       {/* Challenge progress pills */}
@@ -530,7 +567,7 @@ export function LivenessStep({
           autoPlay
           playsInline
           muted
-          style={{ transform: 'scaleX(-1)' }}
+          style={isMirrored ? { transform: 'scaleX(-1)' } : undefined}
           className="h-full w-full object-cover"
         />
 
