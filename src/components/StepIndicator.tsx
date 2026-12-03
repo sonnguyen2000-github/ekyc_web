@@ -1,4 +1,4 @@
-import { Check, CreditCard, FileCheck2 } from 'lucide-react';
+import { Check, FileCheck2 } from 'lucide-react';
 import type { EkycStep } from '../types/ekyc';
 import { FigmaIcon } from './FigmaIcon';
 
@@ -11,7 +11,7 @@ const STEPS: {
   label: string;
   shortLabel: string;
   figmaIcon?: string;
-  lucideIcon?: typeof CreditCard;
+  lucideIcon?: typeof FileCheck2;
 }[] = [
   {
     id: 'FRONT_CARD',
@@ -23,7 +23,7 @@ const STEPS: {
     id: 'BACK_CARD',
     label: 'CCCD Mặt sau',
     shortLabel: 'Mặt sau',
-    lucideIcon: CreditCard,
+    figmaIcon: '/icons/figma/qr-code.svg',
   },
   {
     id: 'LIVENESS',
