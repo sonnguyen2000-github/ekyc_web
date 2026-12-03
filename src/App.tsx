@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import { CardCaptureStep } from './components/CardCaptureStep';
 import { LivenessStep } from './components/LivenessStep';
 import { LogPanel } from './components/LogPanel';
@@ -18,6 +18,7 @@ function readParamsFromUrl(): {
   sessionId: string;
   apiKey: string;
   customData: string;
+  isDebugMode: boolean;
 } {
   const params = new URLSearchParams(window.location.search);
   const sessionId = (
@@ -32,7 +33,8 @@ function readParamsFromUrl(): {
     ''
   ).trim();
   const customData = (params.get('custom_data') || '').trim();
-  return { sessionId, apiKey, customData };
+  const isDebugMode = import.meta.env.DEV && params.get('flag') === 'debug';
+  return { sessionId, apiKey, customData, isDebugMode };
 }
 
 function updateUrlSessionQuery(
@@ -61,14 +63,18 @@ function updateUrlSessionQuery(
 
 export function App() {
   const initialParams = useRef(readParamsFromUrl());
+  const isDebugMode = initialParams.current.isDebugMode;
+  const hasAuthParams = Boolean(
+    initialParams.current.sessionId || initialParams.current.apiKey
+  );
+
   const [sessionId, setSessionId] = useState<string>(initialParams.current.sessionId);
   const [apiKey, setApiKey] = useState<string>(initialParams.current.apiKey);
   const [customData, setCustomData] = useState<string>(initialParams.current.customData);
-  const [step, setStep] = useState<EkycStep>(
-    initialParams.current.sessionId || initialParams.current.apiKey
-      ? 'FRONT_CARD'
-      : 'SESSION_SETUP'
-  );
+  const [step, setStep] = useState<EkycStep>(() => {
+    if (hasAuthParams) return 'FRONT_CARD';
+    return isDebugMode ? 'SESSION_SETUP' : 'FRONT_CARD';
+  });
   const [muted, setMuted] = useState(false);
   const [logs, setLogs] = useState<EkycLogEntry[]>([]);
   const logSeqRef = useRef(1);
@@ -85,6 +91,7 @@ export function App() {
       message: string,
       detail?: string
     ) => {
+      if (!isDebugMode) return;
       const now = new Date();
       const time = now.toTimeString().slice(0, 8);
       const entry: EkycLogEntry = {
@@ -104,10 +111,11 @@ export function App() {
       consoleFn(`[eKYC][${stepName}] ${message}`, detail || '');
       setLogs((prev) => [...prev, entry]);
     },
-    []
+    [isDebugMode]
   );
 
   useEffect(() => {
+    if (!isDebugMode) return;
     if (initialParams.current.sessionId) {
       appendLog(
         'info',
@@ -115,7 +123,7 @@ export function App() {
         `Nhận session từ URL query: ${initialParams.current.sessionId}`,
         initialParams.current.apiKey
           ? 'Đã có api_key trên URL — Chạy thẳng luồng Production'
-          : 'Chưa có api_key trên URL (có thể nhập ở bước cuối)'
+          : 'Chưa có api_key trên URL'
       );
     } else if (initialParams.current.apiKey) {
       appendLog(
@@ -124,13 +132,9 @@ export function App() {
         'Nhận api_key từ URL query (không dùng session) — Chạy thẳng bước chụp CCCD'
       );
     } else {
-      appendLog(
-        'info',
-        'INIT',
-        'Chưa có ?session hoặc ?api_key trên URL — Mở màn hình Khởi tạo (Demo/Tester)'
-      );
+      appendLog('info', 'INIT', 'Debug Mode — Mở màn hình Khởi tạo Session');
     }
-  }, [appendLog]);
+  }, [appendLog, isDebugMode]);
 
   const handleStartWithSession = (
     newSessionId: string,
@@ -207,7 +211,7 @@ export function App() {
     }
     setSession({ frontCard: null, backCard: null, liveness: null });
     appendLog('info', 'FLOW', 'Khởi tạo lại quy trình eKYC');
-    if (initialParams.current.sessionId) {
+    if (hasAuthParams || !isDebugMode) {
       setStep('FRONT_CARD');
     } else {
       updateUrlSessionQuery('');
@@ -216,96 +220,124 @@ export function App() {
     }
   };
 
+  // In production (non-debug), require at least session or api_key in URL
+  const missingProdConfig = !isDebugMode && !hasAuthParams;
+
   return (
-    <div className="safe-pt safe-pb flex min-h-[100dvh] flex-col bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-3 py-2.5 sm:px-6 sm:py-3.5">
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400 sm:h-9 sm:w-9">
-              <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5" />
+    <div className="safe-pt safe-pb flex h-[100dvh] flex-col overflow-hidden bg-slate-950 text-slate-100">
+      <header className="shrink-0 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-3 py-2 sm:px-5 sm:py-2.5">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-400 sm:h-8 sm:w-8">
+              <ShieldCheck className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
-                eKYC Web Verification
-              </h1>
-              <p className="hidden text-[11px] text-slate-400 sm:block">
-                CCCD TFLite 4-Corner Auto Capture &amp; MediaPipe Liveness
-              </p>
-            </div>
+            <h1 className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
+              Xác thực danh tính eKYC
+            </h1>
           </div>
 
-          <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 sm:py-1">
-            {sessionId
-              ? `Session: ${sessionId}`
-              : apiKey
-                ? 'API Key Mode'
-                : 'Demo / Test'}
-          </span>
+          {isDebugMode ? (
+            <span className="shrink-0 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+              DEBUG{sessionId ? ` • ${sessionId.slice(0, 8)}...` : ''}
+            </span>
+          ) : (
+            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+              Bảo mật
+            </span>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3 px-3 py-3 sm:gap-5 sm:px-6 sm:py-6">
-        <StepIndicator currentStep={step} />
+      <main className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-2 px-2.5 py-2 sm:gap-3 sm:px-5 sm:py-3">
+        {missingProdConfig ? (
+          <section className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/50 p-6 text-center">
+            <AlertTriangle className="h-10 w-10 text-amber-400" />
+            <h2 className="text-base font-semibold text-white">
+              Không tìm thấy phiên xác thực
+            </h2>
+            <p className="max-w-sm text-xs text-slate-400">
+              Vui lòng truy cập lại từ liên kết xác thực eKYC hợp lệ được cung cấp bởi hệ thống.
+            </p>
+          </section>
+        ) : (
+          <>
+            <div className="shrink-0">
+              <StepIndicator currentStep={step} />
+            </div>
 
-        <section className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-3 shadow-xl sm:p-6">
-          {step === 'SESSION_SETUP' && (
-            <SessionSetupStep
-              onStartWithSession={handleStartWithSession}
-              onStartWithoutSession={handleStartWithoutSession}
-              onLog={appendLog}
-            />
-          )}
+            <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/50 p-2.5 shadow-xl sm:p-4">
+              {step === 'SESSION_SETUP' && isDebugMode && (
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  <SessionSetupStep
+                    onStartWithSession={handleStartWithSession}
+                    onStartWithoutSession={handleStartWithoutSession}
+                    onLog={appendLog}
+                  />
+                </div>
+              )}
 
-          {step === 'FRONT_CARD' && (
-            <CardCaptureStep
-              expectedPose="FRONT"
-              muted={muted}
-              onConfirm={handleFrontConfirm}
-              onBack={
-                !initialParams.current.sessionId && !initialParams.current.apiKey
-                  ? () => setStep('SESSION_SETUP')
-                  : undefined
-              }
-            />
-          )}
+              {step === 'FRONT_CARD' && (
+                <CardCaptureStep
+                  expectedPose="FRONT"
+                  muted={muted}
+                  isDebugMode={isDebugMode}
+                  onConfirm={handleFrontConfirm}
+                  onBack={
+                    isDebugMode && !hasAuthParams
+                      ? () => setStep('SESSION_SETUP')
+                      : undefined
+                  }
+                />
+              )}
 
-          {step === 'BACK_CARD' && (
-            <CardCaptureStep
-              expectedPose="BACK"
-              frontCardType={session.frontCard?.cardType}
-              muted={muted}
-              onConfirm={handleBackConfirm}
-              onBack={() => setStep('FRONT_CARD')}
-            />
-          )}
+              {step === 'BACK_CARD' && (
+                <CardCaptureStep
+                  expectedPose="BACK"
+                  frontCardType={session.frontCard?.cardType}
+                  muted={muted}
+                  isDebugMode={isDebugMode}
+                  onConfirm={handleBackConfirm}
+                  onBack={() => setStep('FRONT_CARD')}
+                />
+              )}
 
-          {step === 'LIVENESS' && (
-            <LivenessStep
-              muted={muted}
-              onToggleMute={() => setMuted((m) => !m)}
-              onComplete={handleLivenessComplete}
-              onBack={() =>
-                setStep(
-                  session.frontCard?.cardType === 'PASSPORT' ? 'FRONT_CARD' : 'BACK_CARD'
-                )
-              }
-            />
-          )}
+              {step === 'LIVENESS' && (
+                <LivenessStep
+                  muted={muted}
+                  isDebugMode={isDebugMode}
+                  onToggleMute={() => setMuted((m) => !m)}
+                  onComplete={handleLivenessComplete}
+                  onBack={() =>
+                    setStep(
+                      session.frontCard?.cardType === 'PASSPORT'
+                        ? 'FRONT_CARD'
+                        : 'BACK_CARD'
+                    )
+                  }
+                />
+              )}
 
-          {step === 'REVIEW' && (
-            <ReviewStep
-              session={session}
-              initialSessionId={sessionId}
-              initialApiKey={apiKey}
-              customData={customData}
-              onLog={appendLog}
-              onJumpToStep={(target) => setStep(target)}
-              onRestart={handleRestart}
-            />
-          )}
-        </section>
+              {step === 'REVIEW' && (
+                <ReviewStep
+                  session={session}
+                  initialSessionId={sessionId}
+                  initialApiKey={apiKey}
+                  customData={customData}
+                  isDebugMode={isDebugMode}
+                  onLog={appendLog}
+                  onJumpToStep={(target) => setStep(target)}
+                  onRestart={handleRestart}
+                />
+              )}
+            </section>
 
-        <LogPanel logs={logs} onClear={() => setLogs([])} />
+            {isDebugMode && (
+              <div className="shrink-0">
+                <LogPanel logs={logs} onClear={() => setLogs([])} />
+              </div>
+            )}
+          </>
+        )}
       </main>
     </div>
   );

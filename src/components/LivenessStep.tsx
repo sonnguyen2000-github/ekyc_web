@@ -33,6 +33,7 @@ import {
 
 interface LivenessStepProps {
   muted: boolean;
+  isDebugMode?: boolean;
   onToggleMute: () => void;
   onComplete: (result: LivenessResult) => void;
   onBack: () => void;
@@ -68,6 +69,7 @@ async function captureVideoSnapshot(
 
 export function LivenessStep({
   muted,
+  isDebugMode = false,
   onToggleMute,
   onComplete,
   onBack,
@@ -438,34 +440,31 @@ export function LivenessStep({
           : 'border-white/60';
 
   return (
-    <div className="flex flex-col gap-3 sm:gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-white sm:text-lg">
-            Xác thực khuôn mặt (Liveness)
-          </h2>
-          <p className="hidden text-xs text-slate-400 sm:block">
-            Bước 1: Tự động chụp ảnh mặt thẳng • Bước 2: Quay 1 video qua 3 thử thách ngẫu nhiên
-          </p>
-        </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-white sm:text-base">
+          Xác thực khuôn mặt
+        </h2>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            title={muted ? 'Bật giọng nói hướng dẫn' : 'Tắt giọng nói hướng dẫn'}
-            className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 active:scale-[0.98]"
-          >
-            {muted ? <VolumeX className="h-3.5 w-3.5 text-slate-400" /> : <Volume2 className="h-3.5 w-3.5 text-sky-400" />}
-            {muted ? 'Tắt tiếng' : 'Âm thanh'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleMute}
+          title={muted ? 'Bật giọng nói hướng dẫn' : 'Tắt giọng nói hướng dẫn'}
+          className="flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
+        >
+          {muted ? (
+            <VolumeX className="h-3.5 w-3.5 text-slate-400" />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5 text-sky-400" />
+          )}
+          {muted ? 'Tắt tiếng' : 'Âm thanh'}
+        </button>
       </div>
 
       {/* Challenge progress pills */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+      <div className="grid shrink-0 grid-cols-4 gap-1.5 sm:gap-2">
         <div
-          className={`flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-medium sm:gap-1.5 sm:px-2 sm:py-2 sm:text-xs ${
+          className={`flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-medium sm:px-2 sm:text-xs ${
             phase === 'CHALLENGES' || phase === 'FINALIZING'
               ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
               : phase === 'STRAIGHT_CAPTURE'
@@ -474,7 +473,7 @@ export function LivenessStep({
           }`}
         >
           {(phase === 'CHALLENGES' || phase === 'FINALIZING') && (
-            <Check className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+            <Check className="h-3 w-3 shrink-0" />
           )}
           <span className="truncate">Mặt thẳng</span>
         </div>
@@ -486,7 +485,7 @@ export function LivenessStep({
           return (
             <div
               key={`${action}-${idx}`}
-              className={`flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-medium sm:gap-1.5 sm:px-2 sm:py-2 sm:text-xs ${
+              className={`flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-medium sm:px-2 sm:text-xs ${
                 isDone
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                   : isCurrent
@@ -494,15 +493,15 @@ export function LivenessStep({
                     : 'border-slate-800 bg-slate-900/60 text-slate-500'
               }`}
             >
-              {isDone && <Check className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />}
+              {isDone && <Check className="h-3 w-3 shrink-0" />}
               <span className="truncate">{LIVENESS_ACTION_META[action].label}</span>
             </div>
           );
         })}
       </div>
 
-      {/* Camera & Oval Face Guide: fits cleanly in 1 mobile screen & centered on desktop */}
-      <div className="relative mx-auto aspect-[3/4] max-h-[54dvh] w-full max-w-[440px] overflow-hidden rounded-2xl border border-slate-800 bg-black sm:aspect-[4/4] sm:max-h-[480px]">
+      {/* Camera & Oval Face Guide fills remaining height without scrolling */}
+      <div className="relative mx-auto min-h-0 flex-1 w-full max-w-[460px] overflow-hidden rounded-2xl border border-slate-800 bg-black">
         <video
           ref={videoRef}
           autoPlay
@@ -525,20 +524,20 @@ export function LivenessStep({
             {modelStatus === 'loading' && (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
-                Đang tải MediaPipe FaceLandmarker...
+                Đang chuẩn bị camera...
               </>
             )}
             {modelStatus === 'ready' && phase === 'CHALLENGES' && (
               <>
                 <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
                 <Video className="h-3.5 w-3.5 text-rose-400" />
-                Đang quay video
+                Đang ghi hình
               </>
             )}
             {modelStatus === 'ready' && phase !== 'CHALLENGES' && (
               <>
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                FaceLandmarker sẵn sàng
+                Sẵn sàng
               </>
             )}
             {modelStatus === 'error' && (
@@ -644,26 +643,28 @@ export function LivenessStep({
         )}
       </div>
 
-      {/* Optional live telemetry for testing/tuning thresholds */}
-      <div className="flex flex-col gap-2">
+      {/* Bottom bar (AI telemetry only visible in debug mode) */}
+      <div className="flex shrink-0 flex-col gap-2">
         <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={onBack}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
+            className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 sm:text-sm"
           >
-            Quay lại bước trước
+            Quay lại
           </button>
-          <button
-            type="button"
-            onClick={() => setShowTelemetry((v) => !v)}
-            className="text-xs text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-slate-200"
-          >
-            {showTelemetry ? 'Ẩn thông số AI debug' : 'Hiện thông số AI debug'}
-          </button>
+          {isDebugMode && (
+            <button
+              type="button"
+              onClick={() => setShowTelemetry((v) => !v)}
+              className="text-xs text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-slate-200"
+            >
+              {showTelemetry ? 'Ẩn thông số AI debug' : 'Hiện thông số AI debug'}
+            </button>
+          )}
         </div>
 
-        {showTelemetry && liveMetrics && (
+        {isDebugMode && showTelemetry && liveMetrics && (
           <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/80 p-3 text-[11px] font-mono text-slate-300 sm:grid-cols-6">
             <div>Faces: {liveMetrics.faceCount}</div>
             <div>Yaw: {liveMetrics.yawDeg.toFixed(1)}°</div>

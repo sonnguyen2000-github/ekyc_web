@@ -34,6 +34,7 @@ interface CardCaptureStepProps {
   expectedPose: 'FRONT' | 'BACK';
   frontCardType?: NationalIdType;
   muted?: boolean;
+  isDebugMode?: boolean;
   onConfirm: (card: CapturedCard) => void;
   onBack?: () => void;
 }
@@ -58,6 +59,7 @@ export function CardCaptureStep({
   expectedPose,
   frontCardType,
   muted = false,
+  isDebugMode = false,
   onConfirm,
   onBack,
 }: CardCaptureStepProps) {
@@ -464,44 +466,34 @@ export function CardCaptureStep({
 
   if (previewCard) {
     return (
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-white">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-white sm:text-lg">
               Kiểm tra ảnh {expectedPose === 'FRONT' ? 'Mặt trước' : 'Mặt sau'}
             </h2>
-            <p className="text-xs text-slate-400">
-              Nếu cảm thấy chưa ổn, bạn có thể chụp lại tấm ảnh này để hệ thống xử lý chính xác hơn.
+            <p className="truncate text-[11px] text-slate-400 sm:text-xs">
+              Nếu cảm thấy chưa ổn, bạn có thể chụp lại để hệ thống xử lý chính xác hơn.
             </p>
           </div>
-          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300">
+          <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
             {CARD_TYPE_LABELS[previewCard.cardType]}
           </span>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-800 bg-black p-1">
           <img
             src={previewCard.dataUrl}
             alt={`CCCD ${expectedPose}`}
-            className="aspect-[16/10] w-full object-contain bg-black"
+            className="h-full max-h-full w-full object-contain"
           />
-          <div className="flex items-center justify-between border-t border-slate-800 px-4 py-2.5 text-xs text-slate-400">
-            <span>
-              Kích thước chuẩn: {previewCard.width} × {previewCard.height} px
-            </span>
-            <span>
-              {previewCard.captureMethod === 'auto-4point'
-                ? 'Tự động bắt 4 góc & nắn phẳng'
-                : 'Chụp thủ công theo khung'}
-            </span>
-          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid shrink-0 grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={handleRetake}
-            className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-medium text-slate-200 transition hover:bg-slate-800"
+            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-slate-800"
           >
             <RotateCcw className="h-4 w-4" />
             Chụp lại
@@ -509,10 +501,10 @@ export function CardCaptureStep({
           <button
             type="button"
             onClick={() => onConfirm(previewCard)}
-            className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
           >
             <CheckCircle2 className="h-4 w-4" />
-            Xác nhận dùng ảnh này
+            Xác nhận
           </button>
         </div>
       </div>
@@ -520,51 +512,48 @@ export function CardCaptureStep({
   }
 
   return (
-    <div className="flex flex-col gap-3 sm:gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <CardSideIcon pose={expectedPose} className="h-8 w-12 shrink-0 sm:h-9 sm:w-14" />
-          <div>
-            <h2 className="text-base font-semibold text-white sm:text-lg">
-              Chụp {expectedPose === 'FRONT' ? 'mặt trước' : 'mặt sau'} thẻ CCCD
-            </h2>
-            <p className="hidden text-xs text-slate-400 sm:block">
-              Model TFLite tự động nhận diện 4 góc &amp; nắn phẳng theo chuẩn 1600×1000
-            </p>
-          </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <CardSideIcon pose={expectedPose} className="h-7 w-11 shrink-0 sm:h-8 sm:w-12" />
+          <h2 className="text-sm font-semibold text-white sm:text-base">
+            Chụp {expectedPose === 'FRONT' ? 'mặt trước' : 'mặt sau'} CCCD
+          </h2>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => setAutoCapture((v) => !v)}
-            className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
-              autoCapture
-                ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
-                : 'border-slate-700 bg-slate-900 text-slate-400'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Tự động:</span> {autoCapture ? 'Bật' : 'Tắt'}
-          </button>
+        <div className="flex items-center gap-1.5">
+          {isDebugMode && (
+            <button
+              type="button"
+              onClick={() => setAutoCapture((v) => !v)}
+              className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                autoCapture
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-400'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              Auto: {autoCapture ? 'On' : 'Off'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMirrorOverride(!isMirrored)}
-            title="Lật gương preview (không ảnh hưởng ảnh chụp OCR)"
-            className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
+            title="Lật gương preview"
+            className={`flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
               isMirrored
                 ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
                 : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
             }`}
           >
             <FlipHorizontal2 className="h-3.5 w-3.5" />
-            <span className="hidden xs:inline sm:inline">Gương</span>
+            <span className="hidden sm:inline">Gương</span>
           </button>
           <button
             type="button"
             onClick={switchCamera}
             title="Đổi camera"
-            className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 active:scale-[0.98]"
+            className="flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
           >
             <SwitchCamera className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Đổi cam</span>
@@ -572,11 +561,11 @@ export function CardCaptureStep({
         </div>
       </div>
 
-      {/* Camera viewport: fits portrait mobile cleanly without scrolling, landscape 16:10 on desktop */}
+      {/* Camera viewport fills exact remaining height so zero scroll on mobile & laptop */}
       <div
         onClick={triggerFocus}
         title="Chạm để lấy nét lại"
-        className="relative aspect-[3/4] max-h-[56dvh] w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-800 bg-black sm:aspect-[16/10] sm:max-h-[520px]"
+        className="relative min-h-0 flex-1 w-full cursor-pointer overflow-hidden rounded-2xl border border-slate-800 bg-black"
       >
         <video
           ref={videoRef}
@@ -588,9 +577,9 @@ export function CardCaptureStep({
         />
 
         {/* Guide frame overlay (fallback & alignment aid) */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:p-8">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:p-6">
           <div
-            className={`relative aspect-[16/10] w-full max-w-[540px] rounded-2xl border-2 border-dashed transition-colors ${
+            className={`relative aspect-[16/10] w-full max-w-[480px] max-h-full rounded-2xl border-2 border-dashed transition-colors ${
               statusTone === 'good'
                 ? 'border-emerald-400 shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]'
                 : statusTone === 'error'
@@ -598,11 +587,10 @@ export function CardCaptureStep({
                   : 'border-white/50 shadow-[0_0_0_9999px_rgba(2,6,23,0.52)]'
             }`}
           >
-            {/* Corner brackets */}
-            <span className="absolute -left-0.5 -top-0.5 h-6 w-6 rounded-tl-xl border-l-4 border-t-4 border-sky-400" />
-            <span className="absolute -right-0.5 -top-0.5 h-6 w-6 rounded-tr-xl border-r-4 border-t-4 border-sky-400" />
-            <span className="absolute -bottom-0.5 -left-0.5 h-6 w-6 rounded-bl-xl border-b-4 border-l-4 border-sky-400" />
-            <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-br-xl border-b-4 border-r-4 border-sky-400" />
+            <span className="absolute -left-0.5 -top-0.5 h-5 w-5 rounded-tl-xl border-l-4 border-t-4 border-sky-400" />
+            <span className="absolute -right-0.5 -top-0.5 h-5 w-5 rounded-tr-xl border-r-4 border-t-4 border-sky-400" />
+            <span className="absolute -bottom-0.5 -left-0.5 h-5 w-5 rounded-bl-xl border-b-4 border-l-4 border-sky-400" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-br-xl border-b-4 border-r-4 border-sky-400" />
           </div>
         </div>
 
@@ -612,40 +600,40 @@ export function CardCaptureStep({
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
 
-        {/* Top model/detection badge */}
-        <div className="absolute left-3 right-3 top-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-3 py-1 text-xs font-medium text-slate-200 backdrop-blur">
+        {/* Top detection badge */}
+        <div className="absolute left-2.5 right-2.5 top-2.5 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 backdrop-blur">
             {modelStatus === 'loading' && (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
-                Đang tải model TFLite (15MB)...
+                <Loader2 className="h-3 w-3 animate-spin text-sky-400" />
+                Đang khởi tạo máy quét...
               </>
             )}
             {modelStatus === 'ready' && (
               <>
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                {detectedCardLabel ? `Nhận diện: ${detectedCardLabel}` : 'TFLite 4-góc sẵn sàng'}
+                {detectedCardLabel ? detectedCardLabel : 'Sẵn sàng quét thẻ'}
               </>
             )}
             {modelStatus === 'error' && (
               <>
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                Dùng chế độ chụp theo khung
+                <AlertTriangle className="h-3 w-3 text-amber-400" />
+                Chế độ chụp theo khung
               </>
             )}
           </span>
 
           {autoCapture && stableCount > 0 && (
-            <span className="rounded-full bg-emerald-500/90 px-2.5 py-1 text-xs font-semibold text-slate-950">
-              Ổn định {stableCount}/{STABLE_FRAMES_REQUIRED}
+            <span className="rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950">
+              {stableCount}/{STABLE_FRAMES_REQUIRED}
             </span>
           )}
         </div>
 
         {/* Bottom status pill */}
-        <div className="absolute bottom-3 left-3 right-3 flex justify-center">
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex justify-center">
           <div
-            className={`rounded-xl px-3.5 py-2 text-center text-xs font-medium backdrop-blur ${
+            className={`rounded-xl px-3 py-1.5 text-center text-[11px] font-medium backdrop-blur sm:text-xs ${
               statusTone === 'good'
                 ? 'bg-emerald-500/90 text-slate-950'
                 : statusTone === 'error'
@@ -659,7 +647,6 @@ export function CardCaptureStep({
           </div>
         </div>
 
-        {/* Camera error overlay */}
         {cameraError && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/95 p-6 text-center">
             <AlertTriangle className="h-8 w-8 text-amber-400" />
@@ -676,10 +663,9 @@ export function CardCaptureStep({
         )}
       </div>
 
-      {modelError && (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-          Không khởi tạo được TFLite WASM ({modelError}). Bạn vẫn có thể ướm thẻ vào khung và bấm{' '}
-          <strong>Chụp theo khung</strong> bên dưới.
+      {isDebugMode && modelError && (
+        <p className="shrink-0 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+          TFLite debug error: {modelError}
         </p>
       )}
 
@@ -687,12 +673,12 @@ export function CardCaptureStep({
       <CardCaptureGuide expectedPose={expectedPose} />
 
       {/* Action bar */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex shrink-0 items-center justify-between gap-2.5">
         {onBack ? (
           <button
             type="button"
             onClick={onBack}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-medium text-slate-300 transition hover:bg-slate-800"
+            className="min-h-[42px] rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 sm:text-sm"
           >
             Quay lại
           </button>
@@ -704,14 +690,14 @@ export function CardCaptureStep({
           type="button"
           disabled={!cameraReady || isCapturing}
           onClick={handleManualCapture}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-white disabled:opacity-50 sm:flex-none"
+          className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-white disabled:opacity-50 sm:flex-none sm:text-sm"
         >
           {isCapturing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Camera className="h-4 w-4" />
           )}
-          Chụp thủ công theo khung
+          Chụp thủ công
         </button>
       </div>
     </div>
