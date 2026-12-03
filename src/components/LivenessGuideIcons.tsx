@@ -1,6 +1,6 @@
+import { Glasses, Sun, User } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import type { LivenessActionType } from '../types/ekyc';
-import { FigmaIcon } from './FigmaIcon';
 
 interface FaceSilhouetteOverlayProps {
   tone: 'idle' | 'active' | 'good' | 'error';
@@ -69,7 +69,7 @@ export function LivenessPreStartGuide() {
   return (
     <div className="grid w-full max-w-xs grid-cols-3 gap-2">
       <div className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-2.5 text-center">
-        <FigmaIcon src="/icons/figma/sun.svg" className="h-7 w-7 text-amber-400" />
+        <Sun className="h-7 w-7 text-amber-400" strokeWidth={1.75} />
         <span className="text-[10px] font-medium leading-tight text-slate-200">
           {t.liveness.preGuideLighting}
         </span>
@@ -77,7 +77,7 @@ export function LivenessPreStartGuide() {
 
       <div className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-2.5 text-center">
         <div className="relative flex items-center justify-center">
-          <FigmaIcon src="/icons/figma/sunglasses.svg" className="h-7 w-7 text-slate-300" />
+          <Glasses className="h-7 w-7 text-slate-300" strokeWidth={1.75} />
           <span className="absolute h-8 w-0.5 rotate-45 rounded-full bg-rose-500" />
         </div>
         <span className="text-[10px] font-medium leading-tight text-slate-200">
@@ -86,7 +86,7 @@ export function LivenessPreStartGuide() {
       </div>
 
       <div className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-2.5 text-center">
-        <FigmaIcon src="/icons/figma/user.svg" className="h-7 w-7 text-sky-400" />
+        <User className="h-7 w-7 text-sky-400" strokeWidth={1.75} />
         <span className="text-[10px] font-medium leading-tight text-slate-200">
           {t.liveness.preGuideOnePerson}
         </span>
