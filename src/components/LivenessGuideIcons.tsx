@@ -1,5 +1,77 @@
 import type { LivenessActionType } from '../types/ekyc';
 
+interface FaceSilhouetteOverlayProps {
+  tone: 'idle' | 'active' | 'good' | 'error';
+}
+
+const FACE_PATH =
+  'M 110 14 C 166 14, 202 52, 202 114 C 202 184, 162 266, 110 266 C 58 266, 18 184, 18 114 C 18 52, 54 14, 110 14 Z';
+
+const TONE_STROKE: Record<FaceSilhouetteOverlayProps['tone'], string> = {
+  idle: 'rgba(255, 255, 255, 0.72)',
+  active: '#38bdf8',
+  good: '#34d399',
+  error: '#f43f5e',
+};
+
+/**
+ * Aspect-locked (11:14) human face silhouette guide with dark vignette outside.
+ * Uses width + aspectRatio only so it never stretches horizontally on wide screens.
+ */
+export function FaceSilhouetteOverlay({ tone }: FaceSilhouetteOverlayProps) {
+  const stroke = TONE_STROKE[tone];
+
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden pb-16 pt-6 sm:pb-20 sm:pt-8">
+      <svg
+        viewBox="0 0 220 280"
+        style={{
+          width: 'min(56%, calc((100% - 8px) * 11 / 14))',
+          aspectRatio: '11 / 14',
+          overflow: 'visible',
+        }}
+        aria-hidden="true"
+      >
+        {/* Outer dark mask with face-shaped cutout */}
+        <path
+          d={`M -3000 -3000 H 3220 V 3280 H -3000 Z ${FACE_PATH}`}
+          fill="rgba(2, 6, 23, 0.56)"
+          fillRule="evenodd"
+        />
+
+        {/* Subtle shoulder hint below chin */}
+        <path
+          d="M 42 292 C 62 276, 158 276, 178 292"
+          fill="none"
+          stroke={stroke}
+          strokeOpacity="0.35"
+          strokeWidth="2.5"
+          strokeDasharray="6 6"
+          strokeLinecap="round"
+        />
+
+        {/* Main human face silhouette contour */}
+        <path
+          d={FACE_PATH}
+          fill="none"
+          stroke={stroke}
+          strokeWidth="3.5"
+          className="transition-colors duration-200"
+        />
+
+        {/* Subtle eye-level alignment ticks */}
+        <path
+          d="M 28 114 H 38 M 182 114 H 192"
+          stroke={stroke}
+          strokeOpacity="0.45"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
+  );
+}
+
 export function LivenessPreStartGuide() {
   return (
     <div className="grid w-full max-w-xs grid-cols-3 gap-2">

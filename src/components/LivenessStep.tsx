@@ -27,6 +27,7 @@ import {
 import { playAudioPrompt, stopAudioPrompt } from '../utils/audio';
 import { canvasToJpegBlob } from '../utils/perspectiveWarp';
 import {
+  FaceSilhouetteOverlay,
   LivenessActionIllustration,
   LivenessPreStartGuide,
 } from './LivenessGuideIcons';
@@ -430,14 +431,14 @@ export function LivenessStep({
   const currentAction =
     phase === 'CHALLENGES' ? challenges[challengeIdx] : null;
 
-  const ovalBorderClass =
+  const faceTone: 'idle' | 'active' | 'good' | 'error' =
     phase === 'FAILED'
-      ? 'border-rose-500'
+      ? 'error'
       : holdProgress > 0.1
-        ? 'border-emerald-400'
+        ? 'good'
         : phase === 'CHALLENGES'
-          ? 'border-sky-400'
-          : 'border-white/60';
+          ? 'active'
+          : 'idle';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
@@ -511,12 +512,8 @@ export function LivenessStep({
           className="h-full w-full object-cover"
         />
 
-        {/* Oval mask */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div
-            className={`relative h-[68%] w-[68%] rounded-[50%] border-4 transition-colors duration-200 shadow-[0_0_0_9999px_rgba(2,6,23,0.58)] sm:h-[66%] sm:w-[62%] ${ovalBorderClass}`}
-          />
-        </div>
+        {/* Aspect-locked human face silhouette mask */}
+        <FaceSilhouetteOverlay tone={faceTone} />
 
         {/* Top badges: model status / REC indicator / countdown */}
         <div className="absolute left-3 right-3 top-3 flex items-center justify-between gap-2">
