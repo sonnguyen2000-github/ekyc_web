@@ -8,6 +8,7 @@
     "dev": "vite --host",
     "dev:https": "VITE_HTTPS=1 vite --host",
     "build": "tsc --noEmit && vite build",
+    "deploy:gh-pages": "VITE_BASE=/ekyc_web/ npm run build && gh-pages -d dist --dotfiles",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit"
   },
@@ -25,6 +26,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "gh-pages": "^6.3.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
