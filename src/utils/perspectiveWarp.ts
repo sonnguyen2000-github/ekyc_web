@@ -223,34 +223,70 @@ function cropBoundingBox(
 }
 
 /**
- * Fallback capture: crops the centered ID-card guide box (1.6:1 ratio) from the video frame
- * and scales to 1600x1000.
+ * Fallback capture: crops the exact DOM guide-box region from an `object-cover` <video>
+ * (mapping screen coordinates back to raw video pixels, accounting for mirror) and scales to 1600x1000.
  */
 export function cropGuideFrame(
   video: HTMLVideoElement,
-  guideWidthRatio = 0.84,
+  guideBox?: HTMLElement | null,
+  isMirrored = false,
   outWidth = 1600,
   outHeight = 1000
 ): HTMLCanvasElement {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
-  const targetRatio = outWidth / outHeight;
 
-  let cropW = vw * guideWidthRatio;
-  let cropH = cropW / targetRatio;
-  if (cropH > vh * 0.84) {
-    cropH = vh * 0.84;
-    cropW = cropH * targetRatio;
+  let sx = 0;
+  let sy = 0;
+  let cropW = vw;
+  let cropH = vh;
+
+  if (guideBox && vw > 0 && vh > 0) {
+    const vRect = video.getBoundingClientRect();
+    const gRect = guideBox.getBoundingClientRect();
+    if (vRect.width > 0 && vRect.height > 0 && gRect.width > 0 && gRect.height > 0) {
+      // object-cover scale & offset
+      const scale = Math.max(vRect.width / vw, vRect.height / vh);
+      const offsetX = (vRect.width - vw * scale) / 2;
+      const offsetY = (vRect.height - vh * scale) / 2;
+
+      const relLeft = isMirrored
+        ? vRect.right - gRect.right
+        : gRect.left - vRect.left;
+      const relTop = gRect.top - vRect.top;
+
+      sx = Math.max(0, (relLeft - offsetX) / scale);
+      sy = Math.max(0, (relTop - offsetY) / scale);
+      cropW = Math.min(vw - sx, gRect.width / scale);
+      cropH = Math.min(vh - sy, gRect.height / scale);
+    }
+  } else {
+    const targetRatio = outWidth / outHeight;
+    cropW = vw * 0.72;
+    cropH = cropW / targetRatio;
+    if (cropH > vh * 0.78) {
+      cropH = vh * 0.78;
+      cropW = cropH * targetRatio;
+    }
+    sx = (vw - cropW) / 2;
+    sy = (vh - cropH) / 2;
   }
-
-  const sx = (vw - cropW) / 2;
-  const sy = (vh - cropH) / 2;
 
   const canvas = document.createElement('canvas');
   canvas.width = outWidth;
   canvas.height = outHeight;
   const ctx = canvas.getContext('2d')!;
-  ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, outWidth, outHeight);
+  ctx.drawImage(
+    video,
+    sx,
+    sy,
+    Math.max(1, cropW),
+    Math.max(1, cropH),
+    0,
+    0,
+    outWidth,
+    outHeight
+  );
   return canvas;
 }
 

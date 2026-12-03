@@ -80,6 +80,7 @@ export function CardCaptureStep({
   const [isCapturing, setIsCapturing] = useState(false);
 
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const guideBoxRef = useRef<HTMLDivElement | null>(null);
   const stableFramesRef = useRef(0);
   const lastCornersRef = useRef<CardDetectionResult['corners'] | null>(null);
   const capturingRef = useRef(false);
@@ -337,8 +338,14 @@ export function CardCaptureStep({
         return;
       }
 
-      // Fallback: crop centered guide box when 4 corners could not be detected
-      const croppedCanvas = cropGuideFrame(video, 0.84, 1600, 1000);
+      // Fallback: crop exact DOM guide box when 4 corners could not be detected
+      const croppedCanvas = cropGuideFrame(
+        video,
+        guideBoxRef.current,
+        isMirrored,
+        1600,
+        1000
+      );
       const { blob, dataUrl } = await canvasToJpegBlob(croppedCanvas, 0.92);
       playAudioPrompt('/audio/ding.mp3', muted);
 
@@ -360,7 +367,7 @@ export function CardCaptureStep({
       capturingRef.current = false;
       setIsCapturing(false);
     }
-  }, [expectedPose, frontCardType, muted, videoRef]);
+  }, [expectedPose, frontCardType, isMirrored, muted, videoRef]);
 
   // Real-time TFLite detection loop
   useEffect(() => {
@@ -611,6 +618,7 @@ export function CardCaptureStep({
         {/* Guide frame overlay (fallback & alignment aid) */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:p-6">
           <div
+            ref={guideBoxRef}
             className={`relative aspect-[16/10] w-full max-w-[480px] max-h-full rounded-2xl border-2 border-dashed transition-colors ${
               statusTone === 'good'
                 ? 'border-emerald-400 shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]'

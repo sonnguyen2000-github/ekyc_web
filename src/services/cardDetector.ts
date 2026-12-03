@@ -21,7 +21,7 @@ export const DEFAULT_CARD_DETECTOR_CONFIG: CardDetectorConfig = {
   labelsUrl: '/models/labels-chip.txt',
   wasmPath: '/wasm/tflite/',
   inputSize: 416,
-  confidenceThreshold: 0.55,
+  confidenceThreshold: 0.35,
   nmsIouThreshold: 0.6,
 };
 
