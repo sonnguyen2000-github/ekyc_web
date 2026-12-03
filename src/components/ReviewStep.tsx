@@ -149,7 +149,8 @@ export function ReviewStep({
         data: res.verifyResponse,
       });
       if (!isDebugMode && embedContext.canAutoExit) {
-        setCountdownSec(10);
+        const autoExitSec = embedContext.mode === 'iframe' ? 10 : 3;
+        setCountdownSec(autoExitSec);
       }
       onLog?.(
         'success',
