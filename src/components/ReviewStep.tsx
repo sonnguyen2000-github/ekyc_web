@@ -359,7 +359,7 @@ export function ReviewStep({
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
           {frontCard && (
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
+              <div className="flex min-h-[34px] shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5 sm:min-h-[44px]">
                 <div className="min-w-0">
                   <p className="truncate text-[11px] font-semibold text-white">
                     {t.review.frontLabel}
@@ -388,7 +388,7 @@ export function ReviewStep({
 
           {backCard && (
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
+              <div className="flex min-h-[34px] shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5 sm:min-h-[44px]">
                 <div className="min-w-0">
                   <p className="truncate text-[11px] font-semibold text-white">
                     {t.review.backLabel}
@@ -417,7 +417,7 @@ export function ReviewStep({
 
           {liveness && (
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
+              <div className="flex min-h-[34px] shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5 sm:min-h-[44px]">
                 <p className="truncate text-[11px] font-semibold text-white">
                   {t.review.portraitLabel}
                 </p>
@@ -445,7 +445,7 @@ export function ReviewStep({
 
           {liveness && (
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
+              <div className="flex min-h-[34px] shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5 sm:min-h-[44px]">
                 <p className="truncate text-[11px] font-semibold text-white">
                   {t.review.videoLabel} ({(liveness.durationMs / 1000).toFixed(1)}s)
                 </p>
