@@ -616,10 +616,10 @@ export function CardCaptureStep({
         />
 
         {/* Guide frame overlay (fallback & alignment aid) */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:p-6">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 sm:px-6 sm:py-9">
           <div
             ref={guideBoxRef}
-            className={`relative aspect-[16/10] w-full max-w-[480px] max-h-full rounded-2xl border-2 border-dashed transition-colors ${
+            className={`relative aspect-[16/10] w-full max-w-[460px] max-h-full rounded-2xl border-2 border-dashed transition-colors sm:max-w-[680px] ${
               statusTone === 'good'
                 ? 'border-emerald-400 shadow-[0_0_0_9999px_rgba(2,6,23,0.45)]'
                 : statusTone === 'error'
