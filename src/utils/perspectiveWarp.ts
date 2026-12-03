@@ -430,12 +430,12 @@ export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
       const C = chroma[idx];
 
       // Hard clipped highlight OR bright low-saturation washed-out patch (low local gradient)
-      const isHardGlare = L >= 232 && C <= 26;
+      const isHardGlare = L >= 245 && C <= 18;
       let isWashedGlare = false;
-      if (!isHardGlare && L >= 198 && C <= 28 && x + 1 < sampleW && y + 1 < sampleH) {
+      if (!isHardGlare && L >= 232 && C <= 20 && x + 1 < sampleW && y + 1 < sampleH) {
         const dx = Math.abs(L - luma[idx + 1]);
         const dy = Math.abs(L - luma[idx + sampleW]);
-        if (dx <= 7 && dy <= 7) {
+        if (dx <= 4 && dy <= 4) {
           isWashedGlare = true;
         }
       }
@@ -456,7 +456,7 @@ export function detectGlare(canvas: HTMLCanvasElement): GlareMetrics {
   }
 
   const glareRatio = totalClipped / totalPixels;
-  const isGlary = glareRatio >= 0.055 || maxCellGlareRatio >= 0.22;
+  const isGlary = glareRatio >= 0.14 || maxCellGlareRatio >= 0.48;
 
   return { glareRatio, maxCellGlareRatio, isGlary };
 }
