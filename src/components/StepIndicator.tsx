@@ -23,7 +23,7 @@ const STEPS: {
     id: 'BACK_CARD',
     label: 'CCCD Mặt sau',
     shortLabel: 'Mặt sau',
-    figmaIcon: '/icons/figma/qr-code.svg',
+    figmaIcon: '/icons/figma/cccd-back.svg',
   },
   {
     id: 'LIVENESS',
