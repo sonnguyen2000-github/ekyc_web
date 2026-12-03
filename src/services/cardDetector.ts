@@ -6,6 +6,7 @@ import type {
   CornerPoint,
   NationalIdType,
 } from '../types/ekyc';
+import { publicAsset } from '../utils/publicAsset';
 
 export interface CardDetectorConfig {
   modelUrl: string;
@@ -17,9 +18,9 @@ export interface CardDetectorConfig {
 }
 
 export const DEFAULT_CARD_DETECTOR_CONFIG: CardDetectorConfig = {
-  modelUrl: '/models/edge-s-cc-fp16.tflite',
-  labelsUrl: '/models/labels-chip.txt',
-  wasmPath: '/wasm/tflite/',
+  modelUrl: publicAsset('/models/edge-s-cc-fp16.tflite'),
+  labelsUrl: publicAsset('/models/labels-chip.txt'),
+  wasmPath: publicAsset('/wasm/tflite/'),
   inputSize: 416,
   confidenceThreshold: 0.35,
   nmsIouThreshold: 0.6,

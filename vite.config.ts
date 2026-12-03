@@ -7,6 +7,7 @@ import path from 'node:path';
 const useHttps = process.env.VITE_HTTPS === '1';
 
 export default defineConfig({
+  base: process.env.VITE_BASE || '/',
   plugins: [react(), tailwindcss(), ...(useHttps ? [basicSsl()] : [])],
   resolve: {
     alias: {

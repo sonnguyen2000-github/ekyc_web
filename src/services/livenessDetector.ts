@@ -4,6 +4,7 @@ import {
   type FaceLandmarkerResult,
 } from '@mediapipe/tasks-vision';
 import type { LivenessActionType } from '../types/ekyc';
+import { publicAsset } from '../utils/publicAsset';
 
 export interface FaceMetrics {
   faceCount: number;
@@ -127,7 +128,7 @@ export class MediaPipeLivenessDetector {
     const preferredDelegate: 'CPU' | 'GPU' = isAndroid ? 'CPU' : 'GPU';
 
     this.initPromise = (async () => {
-      const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
+      const vision = await FilesetResolver.forVisionTasks(publicAsset('/wasm/mediapipe'));
       this.landmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath: FACE_LANDMARKER_MODEL_URL,
@@ -152,7 +153,7 @@ export class MediaPipeLivenessDetector {
         throw err;
       }
       try {
-        const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
+        const vision = await FilesetResolver.forVisionTasks(publicAsset('/wasm/mediapipe'));
         this.landmarker = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: FACE_LANDMARKER_MODEL_URL,

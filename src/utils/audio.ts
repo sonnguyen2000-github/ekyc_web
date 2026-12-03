@@ -1,4 +1,5 @@
 import type { SupportedLang } from '../i18n/translations';
+import { publicAsset } from './publicAsset';
 
 let currentAudio: HTMLAudioElement | null = null;
 
@@ -9,7 +10,8 @@ export function playAudioPrompt(src: string, muted = false): void {
       currentAudio.pause();
       currentAudio.currentTime = 0;
     }
-    const audio = new Audio(src);
+    const resolvedSrc = src.startsWith('/') ? publicAsset(src) : src;
+    const audio = new Audio(resolvedSrc);
     currentAudio = audio;
     void audio.play().catch(() => {
       // Autoplay may be blocked before user interaction; silently ignore
