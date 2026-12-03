@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nContext';
 import type { LivenessActionType } from '../types/ekyc';
 import { FigmaIcon } from './FigmaIcon';
 
@@ -64,12 +65,13 @@ export function FaceSilhouetteOverlay({ tone }: FaceSilhouetteOverlayProps) {
 }
 
 export function LivenessPreStartGuide() {
+  const { t } = useI18n();
   return (
     <div className="grid w-full max-w-xs grid-cols-3 gap-2">
       <div className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-2.5 text-center">
         <FigmaIcon src="/icons/figma/sun.svg" className="h-7 w-7 text-amber-400" />
         <span className="text-[10px] font-medium leading-tight text-slate-200">
-          Đủ ánh sáng
+          {t.liveness.preGuideLighting}
         </span>
       </div>
 
@@ -79,14 +81,14 @@ export function LivenessPreStartGuide() {
           <span className="absolute h-8 w-0.5 rotate-45 rounded-full bg-rose-500" />
         </div>
         <span className="text-[10px] font-medium leading-tight text-slate-200">
-          Tháo kính, khẩu trang
+          {t.liveness.preGuideNoGlasses}
         </span>
       </div>
 
       <div className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 p-2.5 text-center">
         <FigmaIcon src="/icons/figma/user.svg" className="h-7 w-7 text-sky-400" />
         <span className="text-[10px] font-medium leading-tight text-slate-200">
-          Chỉ 1 người
+          {t.liveness.preGuideOnePerson}
         </span>
       </div>
     </div>

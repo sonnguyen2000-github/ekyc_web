@@ -1,4 +1,5 @@
 import { Check, FileCheck2 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import type { EkycStep } from '../types/ekyc';
 import { FigmaIcon } from './FigmaIcon';
 
@@ -6,47 +7,49 @@ interface StepIndicatorProps {
   currentStep: EkycStep;
 }
 
-const STEPS: {
-  id: EkycStep;
-  label: string;
-  shortLabel: string;
-  figmaIcon?: string;
-  lucideIcon?: typeof FileCheck2;
-}[] = [
-  {
-    id: 'FRONT_CARD',
-    label: 'CCCD Mặt trước',
-    shortLabel: 'Mặt trước',
-    figmaIcon: '/icons/figma/id-card.svg',
-  },
-  {
-    id: 'BACK_CARD',
-    label: 'CCCD Mặt sau',
-    shortLabel: 'Mặt sau',
-    figmaIcon: '/icons/figma/cccd-back.svg',
-  },
-  {
-    id: 'LIVENESS',
-    label: 'Liveness',
-    shortLabel: 'Liveness',
-    figmaIcon: '/icons/figma/face-id.svg',
-  },
-  {
-    id: 'REVIEW',
-    label: 'Kết quả',
-    shortLabel: 'Kết quả',
-    lucideIcon: FileCheck2,
-  },
-];
-
 export function StepIndicator({ currentStep }: StepIndicatorProps) {
+  const { t } = useI18n();
   if (currentStep === 'SESSION_SETUP') return null;
-  const currentIdx = STEPS.findIndex((s) => s.id === currentStep);
+
+  const steps: {
+    id: EkycStep;
+    label: string;
+    shortLabel: string;
+    figmaIcon?: string;
+    lucideIcon?: typeof FileCheck2;
+  }[] = [
+    {
+      id: 'FRONT_CARD',
+      label: t.steps.frontFull,
+      shortLabel: t.steps.frontShort,
+      figmaIcon: '/icons/figma/id-card.svg',
+    },
+    {
+      id: 'BACK_CARD',
+      label: t.steps.backFull,
+      shortLabel: t.steps.backShort,
+      figmaIcon: '/icons/figma/cccd-back.svg',
+    },
+    {
+      id: 'LIVENESS',
+      label: t.steps.livenessFull,
+      shortLabel: t.steps.livenessShort,
+      figmaIcon: '/icons/figma/face-id.svg',
+    },
+    {
+      id: 'REVIEW',
+      label: t.steps.reviewFull,
+      shortLabel: t.steps.reviewShort,
+      lucideIcon: FileCheck2,
+    },
+  ];
+
+  const currentIdx = steps.findIndex((s) => s.id === currentStep);
 
   return (
     <nav aria-label="eKYC progress" className="w-full">
       <ol className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
-        {STEPS.map((step, idx) => {
+        {steps.map((step, idx) => {
           const LucideIcon = step.lucideIcon;
           const isDone = idx < currentIdx;
           const isCurrent = idx === currentIdx;

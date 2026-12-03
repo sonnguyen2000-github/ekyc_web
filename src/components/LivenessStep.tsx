@@ -11,6 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useCamera } from '../hooks/useCamera';
+import { useI18n } from '../i18n/I18nContext';
 import {
   evaluateLivenessAction,
   generateRandomChallenges,
@@ -24,7 +25,11 @@ import {
   type LivenessActionType,
   type LivenessResult,
 } from '../types/ekyc';
-import { playAudioPrompt, stopAudioPrompt } from '../utils/audio';
+import {
+  playAudioPrompt,
+  playLivenessVoicePrompt,
+  stopAudioPrompt,
+} from '../utils/audio';
 import { canvasToJpegBlob } from '../utils/perspectiveWarp';
 import {
   FaceSilhouetteOverlay,
@@ -75,6 +80,7 @@ export function LivenessStep({
   onComplete,
   onBack,
 }: LivenessStepProps) {
+  const { lang, t } = useI18n();
   const [modelStatus, setModelStatus] = useState<'loading' | 'ready' | 'error'>(
     livenessDetector.isReady() ? 'ready' : 'loading'
   );
@@ -86,7 +92,7 @@ export function LivenessStep({
   const [challengeIdx, setChallengeIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(CHALLENGE_TIMEOUT_SEC);
   const [holdProgress, setHoldProgress] = useState(0);
-  const [guideText, setGuideText] = useState('Nhấn Bắt đầu để xác thực khuôn mặt');
+  const [guideText, setGuideText] = useState(t.liveness.idleDefault);
   const [failReason, setFailReason] = useState<string | null>(null);
   const [liveMetrics, setLiveMetrics] = useState<FaceMetrics | null>(null);
   const [showTelemetry, setShowTelemetry] = useState(false);
@@ -187,9 +193,14 @@ export function LivenessStep({
 
     phaseRef.current = 'STRAIGHT_CAPTURE';
     setPhase('STRAIGHT_CAPTURE');
-    setGuideText('Đưa khuôn mặt vào giữa khung oval và nhìn thẳng');
-    playAudioPrompt(LIVENESS_ACTION_META.LOOK_STRAIGHT.audioFile, mutedRef.current);
-  }, [modelStatus, stream]);
+    setGuideText(t.liveness.actions.LOOK_STRAIGHT.instruction);
+    playLivenessVoicePrompt(
+      LIVENESS_ACTION_META.LOOK_STRAIGHT.audioFile,
+      t.liveness.actions.LOOK_STRAIGHT.speechEn,
+      lang,
+      mutedRef.current
+    );
+  }, [lang, modelStatus, stream, t.liveness.actions.LOOK_STRAIGHT]);
 
   // Per-challenge 10s countdown timer
   useEffect(() => {
@@ -200,7 +211,7 @@ export function LivenessStep({
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval);
-          triggerFail('Hết thời gian thực hiện thử thách. Hệ thống sẽ tạo bộ thử thách mới.');
+          triggerFail(t.liveness.timeoutFailed);
           return 0;
         }
         return prev - 1;
@@ -208,7 +219,7 @@ export function LivenessStep({
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [phase, challengeIdx, triggerFail]);
+  }, [phase, challengeIdx, t.liveness.timeoutFailed, triggerFail]);
 
   // Main real-time FaceLandmarker RAF loop
   useEffect(() => {
@@ -247,11 +258,11 @@ export function LivenessStep({
         if (currentPhase === 'CHALLENGES') {
           if (noFaceSinceRef.current === null) noFaceSinceRef.current = now;
           else if (now - noFaceSinceRef.current > NO_FACE_GRACE_MS) {
-            triggerFail('Khuôn mặt bị mất khỏi khung hình. Vui lòng thử lại.');
+            triggerFail(t.liveness.lostFaceFailed);
             return;
           }
         } else {
-          setGuideText('Không thấy khuôn mặt — Đưa mặt vào giữa khung oval');
+          setGuideText(t.liveness.noFace);
         }
         return;
       }
@@ -264,10 +275,10 @@ export function LivenessStep({
         if (multiFaceSinceRef.current === null) multiFaceSinceRef.current = now;
         else if (now - multiFaceSinceRef.current > MULTI_FACE_GRACE_MS) {
           if (currentPhase === 'CHALLENGES') {
-            triggerFail('Phát hiện nhiều hơn 1 khuôn mặt trong khung hình.');
+            triggerFail(t.liveness.multiFaceFailed);
             return;
           }
-          setGuideText('Chỉ cho phép 1 khuôn mặt trong khung hình');
+          setGuideText(t.liveness.multiFace);
         }
         return;
       }
@@ -281,15 +292,15 @@ export function LivenessStep({
           setHoldProgress(0);
           setGuideText(
             metrics.distanceHint === 'too_far'
-              ? 'Đưa khuôn mặt lại gần camera hơn'
-              : 'Đưa khuôn mặt ra xa camera một chút'
+              ? t.liveness.tooFar
+              : t.liveness.tooClose
           );
           return;
         }
         if (!metrics.isCenteredInOval) {
           holdStartRef.current = null;
           setHoldProgress(0);
-          setGuideText('Căn chỉnh khuôn mặt vào chính giữa khung oval');
+          setGuideText(t.liveness.centerOval);
           return;
         }
 
@@ -297,7 +308,7 @@ export function LivenessStep({
         if (!isStraight) {
           holdStartRef.current = null;
           setHoldProgress(0);
-          setGuideText('Giữ mặt thẳng, mở mắt tự nhiên và không nghiêng đầu');
+          setGuideText(t.liveness.keepStraight);
           return;
         }
 
@@ -307,7 +318,7 @@ export function LivenessStep({
         const elapsed = now - holdStartRef.current;
         const progress = Math.min(1, elapsed / STRAIGHT_HOLD_MS);
         setHoldProgress(progress);
-        setGuideText('Rất tốt! Giữ yên để tự động chụp ảnh chân dung...');
+        setGuideText(t.liveness.holdSteadyStraight);
 
         if (elapsed >= STRAIGHT_HOLD_MS) {
           advancingRef.current = true;
@@ -334,11 +345,13 @@ export function LivenessStep({
             setPhase('CHALLENGES');
 
             const firstAction = challengesRef.current[0];
-            setGuideText(LIVENESS_ACTION_META[firstAction].instruction);
+            setGuideText(t.liveness.actions[firstAction].instruction);
             window.setTimeout(() => {
               if (phaseRef.current === 'CHALLENGES') {
-                playAudioPrompt(
+                playLivenessVoicePrompt(
                   LIVENESS_ACTION_META[firstAction].audioFile,
+                  t.liveness.actions[firstAction].speechEn,
+                  lang,
                   mutedRef.current
                 );
               }
@@ -382,11 +395,13 @@ export function LivenessStep({
               setHoldProgress(0);
 
               const nextAction = challengesRef.current[nextIdx];
-              setGuideText(LIVENESS_ACTION_META[nextAction].instruction);
+              setGuideText(t.liveness.actions[nextAction].instruction);
               window.setTimeout(() => {
                 if (phaseRef.current === 'CHALLENGES') {
-                  playAudioPrompt(
+                  playLivenessVoicePrompt(
                     LIVENESS_ACTION_META[nextAction].audioFile,
+                    t.liveness.actions[nextAction].speechEn,
+                    lang,
                     mutedRef.current
                   );
                 }
@@ -396,7 +411,7 @@ export function LivenessStep({
               // All challenges passed -> stop video and finish!
               phaseRef.current = 'FINALIZING';
               setPhase('FINALIZING');
-              setGuideText('Đang hoàn tất video xác thực...');
+              setGuideText(t.liveness.finalizing);
               try {
                 const videoData = await recorderRef.current.stop();
                 const straightFace = straightFaceRef.current!;
@@ -411,7 +426,7 @@ export function LivenessStep({
                 });
               } catch (err) {
                 triggerFail(
-                  `Lỗi xuất video: ${err instanceof Error ? err.message : 'Không xác định'}`
+                  `Video error: ${err instanceof Error ? err.message : 'Unknown'}`
                 );
               } finally {
                 advancingRef.current = false;
@@ -426,7 +441,7 @@ export function LivenessStep({
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [cameraReady, modelStatus, onComplete, stream, triggerFail, videoRef]);
+  }, [cameraReady, lang, modelStatus, onComplete, stream, t.liveness, triggerFail, videoRef]);
 
   const currentAction =
     phase === 'CHALLENGES' ? challenges[challengeIdx] : null;
@@ -444,13 +459,13 @@ export function LivenessStep({
     <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
       <div className="flex shrink-0 items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-white sm:text-base">
-          Xác thực khuôn mặt
+          {t.liveness.title}
         </h2>
 
         <button
           type="button"
           onClick={onToggleMute}
-          title={muted ? 'Bật giọng nói hướng dẫn' : 'Tắt giọng nói hướng dẫn'}
+          title={muted ? t.liveness.soundOff : t.liveness.soundOn}
           className="flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
         >
           {muted ? (
@@ -458,7 +473,7 @@ export function LivenessStep({
           ) : (
             <Volume2 className="h-3.5 w-3.5 text-sky-400" />
           )}
-          {muted ? 'Tắt tiếng' : 'Âm thanh'}
+          {muted ? t.liveness.soundOff : t.liveness.soundOn}
         </button>
       </div>
 
@@ -476,7 +491,7 @@ export function LivenessStep({
           {(phase === 'CHALLENGES' || phase === 'FINALIZING') && (
             <Check className="h-3 w-3 shrink-0" />
           )}
-          <span className="truncate">Mặt thẳng</span>
+          <span className="truncate">{t.liveness.straightPill}</span>
         </div>
 
         {challenges.map((action, idx) => {
@@ -495,7 +510,7 @@ export function LivenessStep({
               }`}
             >
               {isDone && <Check className="h-3 w-3 shrink-0" />}
-              <span className="truncate">{LIVENESS_ACTION_META[action].label}</span>
+              <span className="truncate">{t.liveness.actions[action].label}</span>
             </div>
           );
         })}
@@ -521,26 +536,26 @@ export function LivenessStep({
             {modelStatus === 'loading' && (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
-                Đang chuẩn bị camera...
+                {t.liveness.preparingCam}
               </>
             )}
             {modelStatus === 'ready' && phase === 'CHALLENGES' && (
               <>
                 <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
                 <Video className="h-3.5 w-3.5 text-rose-400" />
-                Đang ghi hình
+                {t.liveness.recording}
               </>
             )}
             {modelStatus === 'ready' && phase !== 'CHALLENGES' && (
               <>
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                Sẵn sàng
+                {t.liveness.ready}
               </>
             )}
             {modelStatus === 'error' && (
               <>
                 <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
-                Lỗi tải model
+                {t.liveness.modelError}
               </>
             )}
           </span>
@@ -562,8 +577,8 @@ export function LivenessStep({
         <div className="absolute bottom-3 left-3 right-3 flex flex-col gap-2">
           {currentAction && (
             <div className="mx-auto rounded-full bg-sky-500 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-950 sm:text-xs">
-              Thử thách {challengeIdx + 1}/{challenges.length}:{' '}
-              {LIVENESS_ACTION_META[currentAction].label}
+              {t.liveness.challengePrefix} {challengeIdx + 1}/{challenges.length}:{' '}
+              {t.liveness.actions[currentAction].label}
             </div>
           )}
 
@@ -599,7 +614,7 @@ export function LivenessStep({
               className="flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
             >
               <Play className="h-4 w-4 fill-current" />
-              Bắt đầu Liveness
+              {t.liveness.startBtn}
             </button>
           </div>
         )}
@@ -609,7 +624,7 @@ export function LivenessStep({
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/85 p-6 text-center backdrop-blur">
             <AlertTriangle className="h-10 w-10 text-rose-400" />
             <div>
-              <h3 className="text-base font-semibold text-white">Xác thực chưa thành công</h3>
+              <h3 className="text-base font-semibold text-white">{t.liveness.failedTitle}</h3>
               <p className="mt-1 max-w-xs text-xs text-slate-300">{failReason}</p>
             </div>
             <button
@@ -618,7 +633,7 @@ export function LivenessStep({
               className="flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
             >
               <RotateCcw className="h-4 w-4" />
-              Thử lại (bộ câu hỏi mới)
+              {t.liveness.retryBtn}
             </button>
           </div>
         )}
@@ -634,7 +649,7 @@ export function LivenessStep({
               className="flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Thử lại
+              {t.cardCapture.retry}
             </button>
           </div>
         )}
@@ -648,7 +663,7 @@ export function LivenessStep({
             onClick={onBack}
             className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 sm:text-sm"
           >
-            Quay lại
+            {t.liveness.backBtn}
           </button>
           {isDebugMode && (
             <button

@@ -6,6 +6,7 @@ import { LogPanel } from './components/LogPanel';
 import { ReviewStep } from './components/ReviewStep';
 import { SessionSetupStep } from './components/SessionSetupStep';
 import { StepIndicator } from './components/StepIndicator';
+import { useI18n } from './i18n/I18nContext';
 import {
   detectEmbedContext,
   executeEmbedExit,
@@ -65,6 +66,7 @@ function updateUrlQuery(paramsObj: {
 }
 
 export function App() {
+  const { t } = useI18n();
   const initialParams = useRef(readParamsFromUrl());
   const embedCtx = useRef(detectEmbedContext());
   const isDebugMode = initialParams.current.isDebugMode;
@@ -215,8 +217,10 @@ export function App() {
     }
   };
 
-  // In production (non-debug), require at least session or api_key in URL
+  // In production (non-debug), require at least session, api_key, or proxy_url in URL
   const missingProdConfig = !isDebugMode && !hasAuthParams;
+  const exitText =
+    embedCtx.current.exitLabel === 'Đóng' ? t.exitClose : t.exitBack;
 
   return (
     <div className="safe-pt safe-pb flex h-[100dvh] flex-col overflow-hidden bg-slate-950 text-slate-100">
@@ -227,7 +231,7 @@ export function App() {
               <ShieldCheck className="h-4 w-4" />
             </div>
             <h1 className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
-              Xác thực danh tính eKYC
+              {t.headerTitle}
             </h1>
           </div>
 
@@ -240,7 +244,7 @@ export function App() {
             ) : (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Bảo mật
+                {t.securityBadge}
               </span>
             )}
 
@@ -248,14 +252,14 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  appendLog('info', 'EMBED', `User bấm ${embedCtx.current.exitLabel} từ Header`);
+                  appendLog('info', 'EMBED', `User clicked ${exitText} from Header`);
                   executeEmbedExit(embedCtx.current, {
                     source: 'ekyc-web',
                     event: 'ekyc:cancel',
                     session: sessionId || undefined,
                   });
                 }}
-                title={embedCtx.current.exitLabel}
+                title={exitText}
                 className="flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
               >
                 {embedCtx.current.exitLabel === 'Đóng' ? (
@@ -263,7 +267,7 @@ export function App() {
                 ) : (
                   <ArrowLeft className="h-3.5 w-3.5" />
                 )}
-                <span>{embedCtx.current.exitLabel}</span>
+                <span>{exitText}</span>
               </button>
             )}
           </div>
@@ -275,10 +279,10 @@ export function App() {
           <section className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/50 p-6 text-center">
             <AlertTriangle className="h-10 w-10 text-amber-400" />
             <h2 className="text-base font-semibold text-white">
-              Không tìm thấy phiên xác thực
+              {t.missingSessionTitle}
             </h2>
             <p className="max-w-sm text-xs text-slate-400">
-              Vui lòng truy cập lại từ liên kết xác thực eKYC hợp lệ được cung cấp bởi hệ thống.
+              {t.missingSessionDesc}
             </p>
           </section>
         ) : (

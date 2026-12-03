@@ -12,6 +12,8 @@ import {
   Send,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
+import type { Translations } from '../i18n/translations';
 import {
   executeEmbedExit,
   postMessageToHost,
@@ -24,12 +26,7 @@ import {
   submitEkycToServer,
   type EkycSubmitResult,
 } from '../services/ekycApi';
-import {
-  CARD_TYPE_LABELS,
-  LIVENESS_ACTION_META,
-  type EkycSessionData,
-  type EkycStep,
-} from '../types/ekyc';
+import type { EkycSessionData, EkycStep } from '../types/ekyc';
 
 interface ReviewStepProps {
   session: EkycSessionData;
@@ -64,25 +61,25 @@ function downloadUrl(url: string, filename: string): void {
   document.body.removeChild(a);
 }
 
-function renderScoreBadge(score?: number) {
+function renderScoreBadge(score: number | undefined, t: Translations) {
   if (score === 1 || score === 2) {
     return (
       <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
-        TRÙNG KHỚP
+        {t.review.scoreMatch}
       </span>
     );
   }
   if (score === 3) {
     return (
       <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300">
-        NGHI VẤN
+        {t.review.scoreDoubt}
       </span>
     );
   }
   if (score === -1) {
     return (
       <span className="rounded-full bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-300">
-        KHÔNG KHỚP
+        {t.review.scoreMismatch}
       </span>
     );
   }
@@ -106,6 +103,7 @@ export function ReviewStep({
   onJumpToStep,
   onRestart,
 }: ReviewStepProps) {
+  const { t } = useI18n();
   const [sessionId, setSessionId] = useState(() => String(initialSessionId ?? ''));
   const [apiKey, setApiKey] = useState(initialApiKey);
   const [proxyUrl, setProxyUrl] = useState(initialProxyUrl);
@@ -194,9 +192,9 @@ export function ReviewStep({
       data: submitResult?.verifyResponse,
     });
     if (!handled) {
-      setExitNotice('Đã hoàn tất xác thực. Bạn có thể đóng tab trình duyệt này.');
+      setExitNotice(t.review.canCloseTab);
     } else if (embedContext.mode === 'iframe') {
-      setExitNotice('Đã gửi tín hiệu đóng về trang chủ.');
+      setExitNotice(t.review.sentCloseToHost);
     }
   };
 
@@ -215,15 +213,18 @@ export function ReviewStep({
   }, [countdownSec]);
 
   // After BE responds in Production UI, show a clean single-screen result card
+  const localizedExitLabel =
+    embedContext.exitLabel === 'Đóng' ? t.exitClose : t.exitBack;
+
   if (!isDebugMode && submitResult) {
     return (
       <div className="flex min-h-0 flex-1 flex-col justify-between gap-3">
         <div className="flex shrink-0 items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-base font-semibold text-white">
             <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-            Kết quả xác thực eKYC
+            {t.review.resultTitle}
           </div>
-          {renderScoreBadge(verifyRes?.Score)}
+          {renderScoreBadge(verifyRes?.Score, t)}
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4">
@@ -256,48 +257,49 @@ export function ReviewStep({
             <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs sm:grid-cols-2">
               {userOcr.Fullname && (
                 <div>
-                  <span className="text-slate-400">Họ và tên: </span>
+                  <span className="text-slate-400">{t.review.ocrFullname} </span>
                   <strong className="text-white">{userOcr.Fullname}</strong>
                 </div>
               )}
               {userOcr.Number && (
                 <div>
-                  <span className="text-slate-400">Số CCCD: </span>
+                  <span className="text-slate-400">{t.review.ocrNumber} </span>
                   <strong className="text-white">{userOcr.Number}</strong>
                 </div>
               )}
               {userOcr.Birthday && (
                 <div>
-                  <span className="text-slate-400">Ngày sinh: </span>
+                  <span className="text-slate-400">{t.review.ocrBirthday} </span>
                   <strong className="text-white">{userOcr.Birthday}</strong>
                 </div>
               )}
               {userOcr.Gender && (
                 <div>
-                  <span className="text-slate-400">Giới tính: </span>
+                  <span className="text-slate-400">{t.review.ocrGender} </span>
                   <strong className="text-white">{userOcr.Gender}</strong>
                 </div>
               )}
               {userOcr.PermanentAddress && (
                 <div className="sm:col-span-2">
-                  <span className="text-slate-400">Thường trú: </span>
+                  <span className="text-slate-400">{t.review.ocrAddress} </span>
                   <strong className="text-white">{userOcr.PermanentAddress}</strong>
                 </div>
               )}
             </div>
           ) : (
             <p className="text-xs text-slate-400">
-              Hồ sơ đã được gửi và tiếp nhận thành công.
+              {t.review.submittedFallback}
             </p>
           )}
 
           <p className="text-[11px] text-slate-500">
-            Mã giao dịch: <span className="font-mono text-slate-300">{submitResult.transactionId}</span>
+            {t.review.txLabel}{' '}
+            <span className="font-mono text-slate-300">{submitResult.transactionId}</span>
           </p>
 
           {countdownSec !== null && (
             <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-center text-xs text-sky-200">
-              Tự động {embedContext.exitLabel.toLowerCase()} sau{' '}
+              {t.review.autoExitPrefix.replace('{action}', localizedExitLabel.toLowerCase())}{' '}
               <strong className="font-bold text-white">{countdownSec}s</strong>...
             </div>
           )}
@@ -321,13 +323,13 @@ export function ReviewStep({
               ) : (
                 <ArrowLeft className="h-4 w-4" />
               )}
-              {embedContext.exitLabel}
+              {localizedExitLabel}
               {countdownSec !== null ? ` (${countdownSec}s)` : ''}
             </button>
           </div>
         ) : (
           <p className="shrink-0 text-center text-xs text-slate-400">
-            Quá trình xác thực đã hoàn tất. Bạn có thể đóng trang này.
+            {t.review.doneNotice}
           </p>
         )}
       </div>
@@ -339,10 +341,10 @@ export function ReviewStep({
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-white sm:text-base">
-            Kiểm tra &amp; Gửi xác thực
+            {t.review.title}
           </h2>
           <p className="hidden text-xs text-slate-400 sm:block">
-            Kiểm tra lại hình ảnh giấy tờ và video khuôn mặt trước khi gửi
+            {t.review.subtitle}
           </p>
         </div>
       </div>
@@ -359,9 +361,11 @@ export function ReviewStep({
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
               <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
                 <div className="min-w-0">
-                  <p className="truncate text-[11px] font-semibold text-white">Mặt trước</p>
+                  <p className="truncate text-[11px] font-semibold text-white">
+                    {t.review.frontLabel}
+                  </p>
                   <p className="hidden truncate text-[10px] text-slate-400 sm:block">
-                    {CARD_TYPE_LABELS[frontCard.cardType]}
+                    {t.cardTypes[frontCard.cardType]}
                   </p>
                 </div>
                 <button
@@ -369,7 +373,7 @@ export function ReviewStep({
                   onClick={() => onJumpToStep('FRONT_CARD')}
                   className="shrink-0 rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
                 >
-                  Chụp lại
+                  {t.review.retake}
                 </button>
               </div>
               <div className="min-h-0 flex-1 bg-black p-1">
@@ -386,9 +390,11 @@ export function ReviewStep({
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
               <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
                 <div className="min-w-0">
-                  <p className="truncate text-[11px] font-semibold text-white">Mặt sau</p>
+                  <p className="truncate text-[11px] font-semibold text-white">
+                    {t.review.backLabel}
+                  </p>
                   <p className="hidden truncate text-[10px] text-slate-400 sm:block">
-                    {CARD_TYPE_LABELS[backCard.cardType]}
+                    {t.cardTypes[backCard.cardType]}
                   </p>
                 </div>
                 <button
@@ -396,7 +402,7 @@ export function ReviewStep({
                   onClick={() => onJumpToStep('BACK_CARD')}
                   className="shrink-0 rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
                 >
-                  Chụp lại
+                  {t.review.retake}
                 </button>
               </div>
               <div className="min-h-0 flex-1 bg-black p-1">
@@ -412,7 +418,9 @@ export function ReviewStep({
           {liveness && (
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
               <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
-                <p className="truncate text-[11px] font-semibold text-white">Chân dung</p>
+                <p className="truncate text-[11px] font-semibold text-white">
+                  {t.review.portraitLabel}
+                </p>
                 {isDebugMode && (
                   <button
                     type="button"
@@ -439,14 +447,14 @@ export function ReviewStep({
             <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
               <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-2.5 py-1.5">
                 <p className="truncate text-[11px] font-semibold text-white">
-                  Video ({(liveness.durationMs / 1000).toFixed(1)}s)
+                  {t.review.videoLabel} ({(liveness.durationMs / 1000).toFixed(1)}s)
                 </p>
                 <button
                   type="button"
                   onClick={() => onJumpToStep('LIVENESS')}
                   className="shrink-0 rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
                 >
-                  Quay lại
+                  {t.review.backToLiveness}
                 </button>
               </div>
               <div className="min-h-0 flex-1 bg-black p-1">
@@ -482,8 +490,8 @@ export function ReviewStep({
                       />
                       <div className="px-1.5 py-1 text-center text-[10px] text-slate-300">
                         {snap.action
-                          ? LIVENESS_ACTION_META[snap.action].label
-                          : `Bước ${idx + 1}`}
+                          ? t.liveness.actions[snap.action].label
+                          : `Step ${idx + 1}`}
                       </div>
                     </div>
                   ))}
@@ -565,7 +573,7 @@ export function ReviewStep({
                       ? `Server Response (Tx: ${submitResult.transactionId})`
                       : `Demo Package (Tx: ${submitResult.transactionId})`}
                   </span>
-                  {renderScoreBadge(verifyRes?.Score)}
+                  {renderScoreBadge(verifyRes?.Score, t)}
                 </div>
 
                 {verifyRes && (
@@ -628,7 +636,7 @@ export function ReviewStep({
           className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 sm:text-sm"
         >
           <RotateCcw className="h-4 w-4" />
-          Làm lại
+          {t.review.restart}
         </button>
 
         <div className="flex flex-1 items-center justify-end gap-2">
@@ -658,7 +666,7 @@ export function ReviewStep({
             ) : (
               <Send className="h-4 w-4" />
             )}
-            Gửi xác thực
+            {t.review.submit}
           </button>
         </div>
       </div>

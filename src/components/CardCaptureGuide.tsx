@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/I18nContext';
+
 interface CardSideIconProps {
   pose: 'FRONT' | 'BACK';
   className?: string;
@@ -49,6 +51,7 @@ interface CardCaptureGuideProps {
 }
 
 export function CardCaptureGuide({ expectedPose }: CardCaptureGuideProps) {
+  const { t } = useI18n();
   return (
     <div className="grid shrink-0 grid-cols-3 gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/60 p-1.5 sm:gap-2.5 sm:p-2">
       {/* 1. Valid */}
@@ -76,7 +79,7 @@ export function CardCaptureGuide({ expectedPose }: CardCaptureGuideProps) {
           <path d="M98 14l2.8 2.8L106.5 11" fill="none" stroke="#020617" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <span className="text-[10px] font-medium leading-tight text-emerald-300 sm:text-[11px]">
-          {expectedPose === 'FRONT' ? 'Mặt trước rõ 4 góc' : 'Mặt sau rõ 4 góc'}
+          {expectedPose === 'FRONT' ? t.cardCapture.guideValidFront : t.cardCapture.guideValidBack}
         </span>
       </div>
 
@@ -98,7 +101,7 @@ export function CardCaptureGuide({ expectedPose }: CardCaptureGuideProps) {
           <path d="M98.5 10.5l7 7M105.5 10.5l-7 7" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <span className="text-[10px] font-medium leading-tight text-rose-300 sm:text-[11px]">
-          Không lóa sáng
+          {t.cardCapture.guideNoGlare}
         </span>
       </div>
 
@@ -114,7 +117,7 @@ export function CardCaptureGuide({ expectedPose }: CardCaptureGuideProps) {
           <path d="M98.5 10.5l7 7M105.5 10.5l-7 7" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <span className="text-[10px] font-medium leading-tight text-rose-300 sm:text-[11px]">
-          Không mất góc
+          {t.cardCapture.guideNoCutoff}
         </span>
       </div>
     </div>

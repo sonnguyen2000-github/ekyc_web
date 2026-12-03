@@ -1,3 +1,5 @@
+import type { SupportedLang } from '../i18n/translations';
+
 let currentAudio: HTMLAudioElement | null = null;
 
 export function playAudioPrompt(src: string, muted = false): void {
@@ -17,10 +19,41 @@ export function playAudioPrompt(src: string, muted = false): void {
   }
 }
 
+export function playLivenessVoicePrompt(
+  viAudioSrc: string,
+  enSpeechText: string,
+  lang: SupportedLang,
+  muted = false
+): void {
+  if (muted) return;
+  if (lang === 'vi') {
+    playAudioPrompt(viAudioSrc, muted);
+    return;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(enSpeechText);
+      utter.lang = 'en-US';
+      utter.rate = 1.0;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech synthesis errors
+    }
+  }
+}
+
 export function stopAudioPrompt(): void {
   if (currentAudio) {
     currentAudio.pause();
     currentAudio.currentTime = 0;
     currentAudio = null;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 }

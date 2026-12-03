@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface UseCameraOptions {
   preferredFacingMode: 'user' | 'environment';
@@ -26,6 +27,7 @@ export function useCamera({
   idealHeight = 720,
   enabled = true,
 }: UseCameraOptions): UseCameraResult {
+  const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -68,9 +70,7 @@ export function useCamera({
       setError(null);
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setError(
-          'Trình duyệt không hỗ trợ truy cập camera (cần chạy trên HTTPS hoặc localhost).'
-        );
+        setError(t.camera.notSupported);
         return;
       }
 
@@ -186,11 +186,11 @@ export function useCamera({
         if (cancelled) return;
         const e = err as DOMException;
         if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
-          setError('Bạn chưa cấp quyền sử dụng camera. Vui lòng cho phép quyền camera trên trình duyệt.');
+          setError(t.camera.permissionDenied);
         } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
-          setError('Không tìm thấy camera trên thiết bị này.');
+          setError(t.camera.notFound);
         } else {
-          setError(`Không thể mở camera: ${e.message || e.name}`);
+          setError(`${t.camera.openFailed}: ${e.message || e.name}`);
         }
       }
     }
@@ -201,7 +201,7 @@ export function useCamera({
       cancelled = true;
       stopStream();
     };
-  }, [enabled, facingMode, idealWidth, idealHeight, selectedDeviceId, retryCount, stopStream]);
+  }, [enabled, facingMode, idealWidth, idealHeight, selectedDeviceId, retryCount, stopStream, t.camera]);
 
   const switchCamera = useCallback(() => {
     if (devices.length >= 2) {
