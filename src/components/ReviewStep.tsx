@@ -93,6 +93,7 @@ export function ReviewStep({
 }: ReviewStepProps) {
   const [sessionId, setSessionId] = useState(() => String(initialSessionId ?? ''));
   const [apiKey, setApiKey] = useState(() => initialApiKey || DEMO_TEST_API_KEY);
+  const [customDataValue, setCustomDataValue] = useState(customData);
   const [creatingSession, setCreatingSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -121,18 +122,20 @@ export function ReviewStep({
     setSubmitError(null);
     const cleanSession = String(sessionId ?? '').trim();
     const cleanApiKey = apiKey.trim();
+    const cleanCustomData = customDataValue.trim();
     onLog?.(
       'info',
       'API_VERIFY',
-      `Đang gửi ảnh + session (${cleanSession}) lên ${DEFAULT_API_BASE_URL}/v2/verify...`
+      `Đang gửi ảnh${cleanSession ? ` + session (${cleanSession})` : ' (không dùng session)'} lên ${DEFAULT_API_BASE_URL}/v2/verify...`,
+      cleanCustomData ? `custom_data=${cleanCustomData}` : undefined
     );
     try {
       const res = await submitEkycToServer(session, {
         apiBaseUrl: DEFAULT_API_BASE_URL,
-        session: cleanSession,
+        session: cleanSession || undefined,
         apiKey: cleanApiKey,
         origin: 'web',
-        customData: customData || undefined,
+        customData: cleanCustomData || undefined,
       });
       setSubmitResult(res);
       onLog?.(
@@ -372,13 +375,13 @@ export function ReviewStep({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label className="text-[11px] font-medium text-slate-300">
-                Session ID {hasUrlSession ? '(từ URL query)' : ''}
+                Session ID (tùy chọn){hasUrlSession ? ' — từ URL query' : ''}
               </label>
               <input
                 type="text"
                 value={sessionId}
                 onChange={(e) => setSessionId(e.target.value)}
-                placeholder="Ví dụ: 3623591969030144"
+                placeholder="Để trống nếu gửi trực tiếp không cần session"
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>
@@ -396,6 +399,19 @@ export function ReviewStep({
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] font-medium text-slate-300">
+              Custom Data (tùy chọn — gửi kèm trong <code className="text-sky-300">custom_data</code>)
+            </label>
+            <input
+              type="text"
+              value={customDataValue}
+              onChange={(e) => setCustomDataValue(e.target.value)}
+              placeholder='Ví dụ: {"user_id":"123"} hoặc bỏ trống'
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            />
           </div>
 
           {!hasUrlSession && (
@@ -565,7 +581,7 @@ export function ReviewStep({
 
           <button
             type="button"
-            disabled={submitting || !String(sessionId ?? '').trim() || !apiKey.trim()}
+            disabled={submitting || (!String(sessionId ?? '').trim() && !apiKey.trim())}
             onClick={handleSubmitServer}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50 sm:flex-none"
           >

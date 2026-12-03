@@ -65,7 +65,9 @@ export function App() {
   const [apiKey, setApiKey] = useState<string>(initialParams.current.apiKey);
   const [customData, setCustomData] = useState<string>(initialParams.current.customData);
   const [step, setStep] = useState<EkycStep>(
-    initialParams.current.sessionId ? 'FRONT_CARD' : 'SESSION_SETUP'
+    initialParams.current.sessionId || initialParams.current.apiKey
+      ? 'FRONT_CARD'
+      : 'SESSION_SETUP'
   );
   const [muted, setMuted] = useState(false);
   const [logs, setLogs] = useState<EkycLogEntry[]>([]);
@@ -115,11 +117,17 @@ export function App() {
           ? 'Đã có api_key trên URL — Chạy thẳng luồng Production'
           : 'Chưa có api_key trên URL (có thể nhập ở bước cuối)'
       );
+    } else if (initialParams.current.apiKey) {
+      appendLog(
+        'info',
+        'INIT',
+        'Nhận api_key từ URL query (không dùng session) — Chạy thẳng bước chụp CCCD'
+      );
     } else {
       appendLog(
         'info',
         'INIT',
-        'Chưa có ?session trên URL — Mở màn hình Tạo Session (Demo/Tester)'
+        'Chưa có ?session hoặc ?api_key trên URL — Mở màn hình Khởi tạo (Demo/Tester)'
       );
     }
   }, [appendLog]);
@@ -143,11 +151,11 @@ export function App() {
     setStep('FRONT_CARD');
   };
 
-  const handleStartOfflineDemo = () => {
-    updateUrlSessionQuery('');
+  const handleStartWithoutSession = (newApiKey: string, newCustomData: string) => {
+    updateUrlSessionQuery('', newApiKey, newCustomData);
     setSessionId('');
-    setApiKey('');
-    setCustomData('');
+    setApiKey(newApiKey);
+    setCustomData(newCustomData);
     setStep('FRONT_CARD');
   };
 
@@ -227,7 +235,11 @@ export function App() {
           </div>
 
           <span className="shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300 sm:py-1">
-            {sessionId ? `Session: ${sessionId}` : 'Chưa có Session'}
+            {sessionId
+              ? `Session: ${sessionId}`
+              : apiKey
+                ? 'API Key Mode'
+                : 'Demo / Test'}
           </span>
         </div>
       </header>
@@ -239,7 +251,7 @@ export function App() {
           {step === 'SESSION_SETUP' && (
             <SessionSetupStep
               onStartWithSession={handleStartWithSession}
-              onStartOfflineDemo={handleStartOfflineDemo}
+              onStartWithoutSession={handleStartWithoutSession}
               onLog={appendLog}
             />
           )}
@@ -250,7 +262,7 @@ export function App() {
               muted={muted}
               onConfirm={handleFrontConfirm}
               onBack={
-                !initialParams.current.sessionId
+                !initialParams.current.sessionId && !initialParams.current.apiKey
                   ? () => setStep('SESSION_SETUP')
                   : undefined
               }

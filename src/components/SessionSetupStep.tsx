@@ -15,7 +15,7 @@ import {
 
 interface SessionSetupStepProps {
   onStartWithSession: (sessionId: string, apiKey: string, customData: string) => void;
-  onStartOfflineDemo: () => void;
+  onStartWithoutSession: (apiKey: string, customData: string) => void;
   onLog: (
     level: 'info' | 'success' | 'warn' | 'error',
     step: string,
@@ -26,7 +26,7 @@ interface SessionSetupStepProps {
 
 export function SessionSetupStep({
   onStartWithSession,
-  onStartOfflineDemo,
+  onStartWithoutSession,
   onLog,
 }: SessionSetupStepProps) {
   const [apiKey, setApiKey] = useState(DEMO_TEST_API_KEY);
@@ -168,13 +168,18 @@ export function SessionSetupStep({
         <button
           type="button"
           onClick={() => {
-            onLog('info', 'FLOW', 'Bắt đầu chế độ Demo Offline (không có Session)');
-            onStartOfflineDemo();
+            onLog(
+              'info',
+              'FLOW',
+              'Bắt đầu ngay không cần tạo Session (dùng API Key + custom_data)',
+              customData.trim() ? `custom_data=${customData.trim()}` : undefined
+            );
+            onStartWithoutSession(apiKey.trim(), customData.trim());
           }}
-          className="flex items-center justify-center gap-1.5 self-start text-xs text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-slate-200"
+          className="flex items-center justify-center gap-1.5 self-start text-xs text-sky-300 underline decoration-sky-500/40 underline-offset-4 hover:text-sky-200"
         >
           <PlayCircle className="h-3.5 w-3.5" />
-          Bỏ qua tạo Session (chỉ test chụp CCCD &amp; Liveness offline)
+          Bỏ qua tạo Session — Chạy thẳng bằng API Key &amp; Custom Data (hoặc Demo offline)
         </button>
       </div>
     </div>

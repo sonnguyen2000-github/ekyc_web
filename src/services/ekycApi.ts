@@ -10,9 +10,9 @@ export const DEMO_TEST_API_KEY = '0937dd79679445ee83797a231f3fa87a';
 export interface EkycServerConfig {
   /** Base API URL (e.g. '/api-ekyc' in dev proxy or 'https://ekyc.mdcsoftware.com.vn/api' in prod) */
   apiBaseUrl: string;
-  /** Session ID received from URL query (?session=...) or created via test WebSocket */
-  session: string;
-  /** Optional API key (not needed in production when authenticating via session) */
+  /** Optional Session ID received from URL query (?session=...) or created via test WebSocket */
+  session?: string;
+  /** API key (required when verifying directly or without session) */
   apiKey?: string;
   origin?: string;
   customData?: string;
@@ -250,17 +250,21 @@ export async function submitEkycToServer(
     throw new Error('Dữ liệu eKYC chưa đầy đủ');
   }
   const sessionStr = String(config.session ?? '').trim();
-  if (!sessionStr) {
-    throw new Error('Thiếu Session ID để gửi lên server');
+  const apiKeyStr = String(config.apiKey ?? '').trim();
+  if (!sessionStr && !apiKeyStr) {
+    throw new Error('Cần có ít nhất API Key hoặc Session ID để gửi lên server');
   }
 
   const base = config.apiBaseUrl.replace(/\/+$/, '');
   const headers: Record<string, string> = {};
-  if (config.apiKey?.trim()) {
-    headers['api-key'] = config.apiKey.trim();
+  if (apiKeyStr) {
+    headers['api-key'] = apiKeyStr;
   }
 
-  const matchForm = buildMatchFormData(data, { ...config, session: sessionStr });
+  const matchForm = buildMatchFormData(data, {
+    ...config,
+    session: sessionStr || undefined,
+  });
   const matchRes = await fetch(`${base}/v2/verify`, {
     method: 'POST',
     headers,
@@ -311,7 +315,7 @@ export async function submitEkycToServer(
   return {
     ...demoSummary,
     mode: 'live',
-    session: config.session,
+    session: sessionStr || undefined,
     transactionId: transactionId || 'N/A',
     videoUploadStatus,
     videoUploadMessage,
