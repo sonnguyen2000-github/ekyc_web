@@ -57,7 +57,7 @@ export function StepIndicator({ currentStep }: StepIndicatorProps) {
           return (
             <li
               key={step.id}
-              className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-center transition-colors sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:py-2 sm:text-left ${
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-center transition-colors sm:flex-row sm:gap-2 sm:px-3 sm:py-2 ${
                 isCurrent
                   ? 'border-sky-500/70 bg-sky-500/15 text-sky-200'
                   : isDone
