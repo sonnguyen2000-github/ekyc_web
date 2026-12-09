@@ -15,6 +15,8 @@ import {
 import { useCamera } from '../hooks/useCamera';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  areEyesClosed,
+  areEyesOpen,
   evaluateLivenessAction,
   generateRandomChallenges,
   livenessDetector,
@@ -32,7 +34,7 @@ import {
   playLivenessVoicePrompt,
   stopAudioPrompt,
 } from '../utils/audio';
-import { canvasToJpegBlob } from '../utils/perspectiveWarp';
+import { canvasToJpegBlob, estimateSharpness } from '../utils/perspectiveWarp';
 import {
   FaceSilhouetteOverlay,
   LivenessActionIllustration,
@@ -49,22 +51,28 @@ interface LivenessStepProps {
 
 type LivenessPhase =
   | 'IDLE'
-  | 'STRAIGHT_CAPTURE'
+  | 'FACE_ALIGN'
   | 'CHALLENGES'
   | 'FINALIZING'
   | 'FAILED';
+
+interface PortraitCandidate {
+  photo: CapturedFacePhoto;
+  score: number;
+}
 
 const CHALLENGE_TIMEOUT_SEC = 10;
 const STRAIGHT_HOLD_MS = 450;
 const ACTION_HOLD_MS = 200;
 const NO_FACE_GRACE_MS = 1400;
 const MULTI_FACE_GRACE_MS = 450;
+const EYES_CLOSED_WARN_MS = 500;
+const EYES_CLOSED_FAIL_MS = 1500;
 const MIN_LIVENESS_DETECT_INTERVAL_MS = 75; // ~13 FPS cap to prevent iOS thermal throttling & Android lag
+const MAX_SILENT_PORTRAIT_SHOTS = 5;
+const SILENT_PORTRAIT_MIN_INTERVAL_MS = 350;
 
-async function captureVideoSnapshot(
-  video: HTMLVideoElement,
-  action?: LivenessActionType
-): Promise<CapturedFacePhoto> {
+function drawVideoFrameToCanvas(video: HTMLVideoElement): HTMLCanvasElement {
   const w = video.videoWidth || 640;
   const h = video.videoHeight || 480;
   const canvas = document.createElement('canvas');
@@ -72,8 +80,39 @@ async function captureVideoSnapshot(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(video, 0, 0, w, h);
+  return canvas;
+}
+
+async function captureVideoSnapshot(
+  video: HTMLVideoElement,
+  action?: LivenessActionType
+): Promise<CapturedFacePhoto> {
+  const canvas = drawVideoFrameToCanvas(video);
   const { blob, dataUrl } = await canvasToJpegBlob(canvas, 0.92);
-  return { blob, dataUrl, width: w, height: h, action };
+  return { blob, dataUrl, width: canvas.width, height: canvas.height, action };
+}
+
+async function capturePortraitCandidate(
+  video: HTMLVideoElement,
+  metrics: FaceMetrics
+): Promise<PortraitCandidate> {
+  const canvas = drawVideoFrameToCanvas(video);
+  const sharpness = estimateSharpness(canvas);
+  const posePenalty =
+    Math.abs(metrics.yawDeg) + Math.abs(metrics.pitchDeg) + Math.abs(metrics.rollDeg);
+  const blinkPenalty = (metrics.leftBlinkScore + metrics.rightBlinkScore) * 20;
+  const score = sharpness - posePenalty * 1.5 - blinkPenalty;
+  const { blob, dataUrl } = await canvasToJpegBlob(canvas, 0.92);
+  return {
+    photo: {
+      blob,
+      dataUrl,
+      width: canvas.width,
+      height: canvas.height,
+      action: 'LOOK_STRAIGHT',
+    },
+    score,
+  };
 }
 
 export function LivenessStep({
@@ -104,11 +143,15 @@ export function LivenessStep({
   const phaseRef = useRef<LivenessPhase>('IDLE');
   const challengesRef = useRef<LivenessActionType[]>(challenges);
   const challengeIdxRef = useRef(0);
-  const straightFaceRef = useRef<CapturedFacePhoto | null>(null);
+  const portraitCandidatesRef = useRef<PortraitCandidate[]>([]);
+  const capturingStraightRef = useRef(false);
+  const lastStraightCaptureAtRef = useRef(0);
   const snapshotsRef = useRef<CapturedFacePhoto[]>([]);
   const holdStartRef = useRef<number | null>(null);
   const noFaceSinceRef = useRef<number | null>(null);
   const multiFaceSinceRef = useRef<number | null>(null);
+  const eyesClosedSinceRef = useRef<number | null>(null);
+  const seenEyesOpenForBlinkRef = useRef(false);
   const advancingRef = useRef(false);
   const mutedRef = useRef(muted);
 
@@ -180,6 +223,8 @@ export function LivenessStep({
     holdStartRef.current = null;
     noFaceSinceRef.current = null;
     multiFaceSinceRef.current = null;
+    eyesClosedSinceRef.current = null;
+    seenEyesOpenForBlinkRef.current = false;
     playAudioPrompt('/audio/failed.mp3', mutedRef.current);
   }, []);
 
@@ -191,18 +236,22 @@ export function LivenessStep({
     setChallenges(freshChallenges);
     challengeIdxRef.current = 0;
     setChallengeIdx(0);
-    straightFaceRef.current = null;
+    portraitCandidatesRef.current = [];
+    capturingStraightRef.current = false;
+    lastStraightCaptureAtRef.current = 0;
     snapshotsRef.current = [];
     holdStartRef.current = null;
     noFaceSinceRef.current = null;
     multiFaceSinceRef.current = null;
+    eyesClosedSinceRef.current = null;
+    seenEyesOpenForBlinkRef.current = false;
     advancingRef.current = false;
     setFailReason(null);
     setHoldProgress(0);
     setTimeLeft(CHALLENGE_TIMEOUT_SEC);
 
-    phaseRef.current = 'STRAIGHT_CAPTURE';
-    setPhase('STRAIGHT_CAPTURE');
+    phaseRef.current = 'FACE_ALIGN';
+    setPhase('FACE_ALIGN');
     setGuideText(t.liveness.actions.LOOK_STRAIGHT.instruction);
     playLivenessVoicePrompt(
       LIVENESS_ACTION_META.LOOK_STRAIGHT.audioFile,
@@ -243,7 +292,7 @@ export function LivenessStep({
       rafId = window.requestAnimationFrame(tick);
 
       const currentPhase = phaseRef.current;
-      if (currentPhase !== 'STRAIGHT_CAPTURE' && currentPhase !== 'CHALLENGES') {
+      if (currentPhase !== 'FACE_ALIGN' && currentPhase !== 'CHALLENGES') {
         return;
       }
 
@@ -301,8 +350,53 @@ export function LivenessStep({
 
       multiFaceSinceRef.current = null;
 
-      // PHASE 1: Straight face auto-capture
-      if (currentPhase === 'STRAIGHT_CAPTURE') {
+      // Monitor eyes-closed duration: allow natural blinks, reject keeping eyes shut
+      const eyesClosed = areEyesClosed(metrics);
+      const eyesOpen = areEyesOpen(metrics);
+      if (eyesOpen) {
+        seenEyesOpenForBlinkRef.current = true;
+      }
+      if (eyesClosed) {
+        if (eyesClosedSinceRef.current === null) {
+          eyesClosedSinceRef.current = now;
+        } else if (
+          currentPhase === 'CHALLENGES' &&
+          now - eyesClosedSinceRef.current > EYES_CLOSED_FAIL_MS
+        ) {
+          triggerFail(t.liveness.eyesClosedFailed);
+          return;
+        }
+      } else {
+        eyesClosedSinceRef.current = null;
+      }
+
+      // Silent background portrait capture: up to 5 valid straight-face shots across the session
+      if (
+        portraitCandidatesRef.current.length < MAX_SILENT_PORTRAIT_SHOTS &&
+        !capturingStraightRef.current &&
+        now - lastStraightCaptureAtRef.current >= SILENT_PORTRAIT_MIN_INTERVAL_MS &&
+        evaluateLivenessAction('LOOK_STRAIGHT', metrics)
+      ) {
+        capturingStraightRef.current = true;
+        lastStraightCaptureAtRef.current = now;
+        void capturePortraitCandidate(video, metrics)
+          .then((candidate) => {
+            if (
+              (phaseRef.current === 'FACE_ALIGN' ||
+                phaseRef.current === 'CHALLENGES' ||
+                phaseRef.current === 'FINALIZING') &&
+              portraitCandidatesRef.current.length < MAX_SILENT_PORTRAIT_SHOTS
+            ) {
+              portraitCandidatesRef.current.push(candidate);
+            }
+          })
+          .finally(() => {
+            capturingStraightRef.current = false;
+          });
+      }
+
+      // PHASE 1: Face-in-frame alignment (does not disclose portrait capture)
+      if (currentPhase === 'FACE_ALIGN') {
         if (!metrics.isGoodDistance) {
           holdStartRef.current = null;
           setHoldProgress(0);
@@ -324,7 +418,10 @@ export function LivenessStep({
         if (!isStraight) {
           holdStartRef.current = null;
           setHoldProgress(0);
-          setGuideText(t.liveness.keepStraight);
+          const closedTooLong =
+            eyesClosedSinceRef.current !== null &&
+            now - eyesClosedSinceRef.current >= EYES_CLOSED_WARN_MS;
+          setGuideText(closedTooLong ? t.liveness.keepEyesOpen : t.liveness.keepStraight);
           return;
         }
 
@@ -338,11 +435,9 @@ export function LivenessStep({
 
         if (elapsed >= STRAIGHT_HOLD_MS) {
           advancingRef.current = true;
-          void captureVideoSnapshot(video, 'LOOK_STRAIGHT').then((photo) => {
-            straightFaceRef.current = photo;
+          const finishAlign = () => {
             playAudioPrompt('/audio/ding.mp3', mutedRef.current);
 
-            // Start continuous video recording for Phase 2
             if (stream) {
               try {
                 recorderRef.current.start(stream);
@@ -357,6 +452,7 @@ export function LivenessStep({
 
             holdStartRef.current = null;
             setHoldProgress(0);
+            seenEyesOpenForBlinkRef.current = areEyesOpen(metrics);
             phaseRef.current = 'CHALLENGES';
             setPhase('CHALLENGES');
 
@@ -373,16 +469,32 @@ export function LivenessStep({
               }
               advancingRef.current = false;
             }, 150);
-          });
+          };
+
+          if (portraitCandidatesRef.current.length === 0) {
+            void capturePortraitCandidate(video, metrics)
+              .then((candidate) => {
+                if (phaseRef.current === 'FACE_ALIGN') {
+                  portraitCandidatesRef.current.push(candidate);
+                }
+              })
+              .finally(finishAlign);
+          } else {
+            finishAlign();
+          }
         }
         return;
       }
 
       // PHASE 2: 3 random liveness challenges in 1 continuous video
-      if (currentPhase === 'CHALLENGES') {
+      {
         const idx = challengeIdxRef.current;
         const currentAction = challengesRef.current[idx];
-        const matched = evaluateLivenessAction(currentAction, metrics);
+        const matched =
+          currentAction === 'BLINK_EYE'
+            ? seenEyesOpenForBlinkRef.current &&
+              evaluateLivenessAction('BLINK_EYE', metrics)
+            : evaluateLivenessAction(currentAction, metrics);
 
         if (!matched) {
           holdStartRef.current = null;
@@ -409,6 +521,7 @@ export function LivenessStep({
               setChallengeIdx(nextIdx);
               holdStartRef.current = null;
               setHoldProgress(0);
+              seenEyesOpenForBlinkRef.current = false;
 
               const nextAction = challengesRef.current[nextIdx];
               setGuideText(t.liveness.actions[nextAction].instruction);
@@ -430,7 +543,15 @@ export function LivenessStep({
               setGuideText(t.liveness.finalizing);
               try {
                 const videoData = await recorderRef.current.stop();
-                const straightFace = straightFaceRef.current!;
+                const bestCandidate = portraitCandidatesRef.current.reduce<
+                  PortraitCandidate | undefined
+                >(
+                  (best, cand) => (!best || cand.score > best.score ? cand : best),
+                  undefined
+                );
+                const straightFace =
+                  bestCandidate?.photo ??
+                  (await captureVideoSnapshot(video, 'LOOK_STRAIGHT'));
                 onComplete({
                   straightFace,
                   challengeSnapshots: [...snapshotsRef.current],
@@ -518,22 +639,7 @@ export function LivenessStep({
       </div>
 
       {/* Challenge progress pills */}
-      <div className="grid shrink-0 grid-cols-4 gap-1.5 sm:gap-2">
-        <div
-          className={`flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-medium sm:px-2 sm:text-xs ${
-            phase === 'CHALLENGES' || phase === 'FINALIZING'
-              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-              : phase === 'STRAIGHT_CAPTURE'
-                ? 'border-sky-500/70 bg-sky-500/15 text-sky-200'
-                : 'border-slate-800 bg-slate-900/60 text-slate-500'
-          }`}
-        >
-          {(phase === 'CHALLENGES' || phase === 'FINALIZING') && (
-            <Check className="h-3 w-3 shrink-0" />
-          )}
-          <span className="truncate">{t.liveness.straightPill}</span>
-        </div>
-
+      <div className="grid shrink-0 grid-cols-3 gap-1.5 sm:gap-2">
         {challenges.map((action, idx) => {
           const isDone =
             phase === 'FINALIZING' || (phase === 'CHALLENGES' && idx < challengeIdx);
@@ -624,7 +730,7 @@ export function LivenessStep({
 
           <div className="rounded-xl bg-slate-950/88 px-3.5 py-2.5 backdrop-blur">
             <div className="flex items-center justify-center gap-3">
-              {(currentAction || phase === 'STRAIGHT_CAPTURE') && (
+              {(currentAction || phase === 'FACE_ALIGN') && (
                 <LivenessActionIllustration
                   action={currentAction ?? 'LOOK_STRAIGHT'}
                 />
@@ -633,7 +739,7 @@ export function LivenessStep({
                 {guideText}
               </p>
             </div>
-            {(phase === 'STRAIGHT_CAPTURE' || phase === 'CHALLENGES') && (
+            {(phase === 'FACE_ALIGN' || phase === 'CHALLENGES') && (
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className="h-full rounded-full bg-emerald-400 transition-all duration-100"

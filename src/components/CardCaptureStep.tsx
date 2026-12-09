@@ -226,8 +226,7 @@ export function CardCaptureStep({
       ctx.strokeStyle = strokeColor;
       ctx.stroke();
 
-      const labels = ['TL', 'TR', 'BR', 'BL'];
-      pts.forEach((pt, idx) => {
+      pts.forEach((pt) => {
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 7 * dpr, 0, Math.PI * 2);
         ctx.fillStyle = strokeColor;
@@ -235,10 +234,6 @@ export function CardCaptureStep({
         ctx.lineWidth = 2 * dpr;
         ctx.strokeStyle = '#0f172a';
         ctx.stroke();
-
-        ctx.font = `bold ${10 * dpr}px sans-serif`;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(labels[idx], pt.x + 10 * dpr, pt.y + 4 * dpr);
       });
       ctx.restore();
     },

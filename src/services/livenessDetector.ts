@@ -62,6 +62,20 @@ export function generateRandomChallenges(count = 3): LivenessActionType[] {
   return pool.slice(0, Math.min(count, pool.length));
 }
 
+export function areEyesOpen(metrics: FaceMetrics): boolean {
+  return (
+    metrics.leftBlinkScore < LIVENESS_THRESHOLDS.EYES_OPEN_MAX_BLINK &&
+    metrics.rightBlinkScore < LIVENESS_THRESHOLDS.EYES_OPEN_MAX_BLINK
+  );
+}
+
+export function areEyesClosed(metrics: FaceMetrics): boolean {
+  return (
+    metrics.leftBlinkScore >= LIVENESS_THRESHOLDS.BLINK_CLOSED_SCORE &&
+    metrics.rightBlinkScore >= LIVENESS_THRESHOLDS.BLINK_CLOSED_SCORE
+  );
+}
+
 export function evaluateLivenessAction(
   action: LivenessActionType,
   metrics: FaceMetrics
@@ -76,24 +90,20 @@ export function evaluateLivenessAction(
         Math.abs(metrics.yawDeg) <= LIVENESS_THRESHOLDS.STRAIGHT_MAX_YAW &&
         Math.abs(metrics.pitchDeg) <= LIVENESS_THRESHOLDS.STRAIGHT_MAX_PITCH &&
         Math.abs(metrics.rollDeg) <= LIVENESS_THRESHOLDS.STRAIGHT_MAX_ROLL &&
-        metrics.leftBlinkScore < LIVENESS_THRESHOLDS.EYES_OPEN_MAX_BLINK &&
-        metrics.rightBlinkScore < LIVENESS_THRESHOLDS.EYES_OPEN_MAX_BLINK
+        areEyesOpen(metrics)
       );
     case 'LOOK_LEFT':
-      return metrics.yawDeg >= LIVENESS_THRESHOLDS.LOOK_LEFT_YAW;
+      return areEyesOpen(metrics) && metrics.yawDeg >= LIVENESS_THRESHOLDS.LOOK_LEFT_YAW;
     case 'LOOK_RIGHT':
-      return metrics.yawDeg <= LIVENESS_THRESHOLDS.LOOK_RIGHT_YAW;
+      return areEyesOpen(metrics) && metrics.yawDeg <= LIVENESS_THRESHOLDS.LOOK_RIGHT_YAW;
     case 'SMILE':
-      return metrics.smileScore >= LIVENESS_THRESHOLDS.SMILE_SCORE;
+      return areEyesOpen(metrics) && metrics.smileScore >= LIVENESS_THRESHOLDS.SMILE_SCORE;
     case 'BLINK_EYE':
-      return (
-        metrics.leftBlinkScore >= LIVENESS_THRESHOLDS.BLINK_CLOSED_SCORE &&
-        metrics.rightBlinkScore >= LIVENESS_THRESHOLDS.BLINK_CLOSED_SCORE
-      );
+      return areEyesClosed(metrics);
     case 'INCLINE_LEFT':
-      return metrics.rollDeg <= LIVENESS_THRESHOLDS.INCLINE_LEFT_ROLL;
+      return areEyesOpen(metrics) && metrics.rollDeg <= LIVENESS_THRESHOLDS.INCLINE_LEFT_ROLL;
     case 'INCLINE_RIGHT':
-      return metrics.rollDeg >= LIVENESS_THRESHOLDS.INCLINE_RIGHT_ROLL;
+      return areEyesOpen(metrics) && metrics.rollDeg >= LIVENESS_THRESHOLDS.INCLINE_RIGHT_ROLL;
   }
 }
 

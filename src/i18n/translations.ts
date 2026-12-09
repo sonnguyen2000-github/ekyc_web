@@ -90,6 +90,8 @@ export interface Translations {
     tooClose: string;
     centerOval: string;
     keepStraight: string;
+    keepEyesOpen: string;
+    eyesClosedFailed: string;
     holdSteadyStraight: string;
     finalizing: string;
     preGuideLighting: string;
@@ -229,7 +231,10 @@ export const TRANSLATIONS: Record<SupportedLang, Translations> = {
       tooClose: 'Đưa khuôn mặt ra xa camera một chút',
       centerOval: 'Căn chỉnh khuôn mặt vào chính giữa khung',
       keepStraight: 'Giữ mặt thẳng, mở mắt tự nhiên và không nghiêng đầu',
-      holdSteadyStraight: 'Rất tốt! Giữ yên để tự động chụp ảnh chân dung...',
+      keepEyesOpen: 'Vui lòng mở mắt tự nhiên khi xác thực',
+      eyesClosedFailed:
+        'Phát hiện nhắm mắt quá lâu. Vui lòng mở mắt tự nhiên (chỉ chớp mắt khi được yêu cầu).',
+      holdSteadyStraight: 'Rất tốt! Giữ yên để bắt đầu thử thách...',
       finalizing: 'Đang hoàn tất video xác thực...',
       preGuideLighting: 'Đủ ánh sáng',
       preGuideNoGlasses: 'Tháo kính, khẩu trang',
@@ -401,7 +406,10 @@ export const TRANSLATIONS: Record<SupportedLang, Translations> = {
       tooClose: 'Move your face slightly further away',
       centerOval: 'Align your face in the center of the frame',
       keepStraight: 'Look straight ahead with eyes open',
-      holdSteadyStraight: 'Great! Hold steady to capture portrait...',
+      keepEyesOpen: 'Please keep your eyes open naturally during verification',
+      eyesClosedFailed:
+        'Eyes stayed closed for too long. Please keep your eyes open naturally.',
+      holdSteadyStraight: 'Great! Hold steady to begin verification...',
       finalizing: 'Finalizing verification video...',
       preGuideLighting: 'Good lighting',
       preGuideNoGlasses: 'No glasses / mask',
